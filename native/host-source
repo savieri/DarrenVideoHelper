@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+NATIVE_ROOT="$(cd "$(dirname "$0")" && pwd)"
+export PATH="$NATIVE_ROOT/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+LOG_PATH="${VIDEO_HELPER_LOG_PATH:-$HOME/Library/Logs/DarrenVideoHelper/native-host.log}"
+mkdir -p "$(dirname "$LOG_PATH")"
+exec "$NATIVE_ROOT/runtime/bin/python3" "$NATIVE_ROOT/host.py" "$@" 2>> "$LOG_PATH"

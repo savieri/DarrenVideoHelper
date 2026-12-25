@@ -1,11 +1,10 @@
 {
   "name": "darren-video-helper",
-  "version": "1.2.1-beta.18",
+  "version": "1.2.4",
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "bash scripts/test.sh",
-    "build": "python3 scripts/build_release.py",
-    "check:release": "python3 scripts/check_release.py"
+    "test": "node --test test/extension_reliability.test.js && python3 -m unittest discover -s test -p test_cache_policy.py",
+    "build": "./build-macos-package.command"
   }
 }

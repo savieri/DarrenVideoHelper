@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import hashlib
-import math
+import traceback
+import uuid
 import signal
 from contextlib import contextmanager
 import json
@@ -15,12 +16,13 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
 from urllib.parse import urlparse, urlsplit, urlunsplit, parse_qsl
 
-HOST_VERSION = "1.2.1-beta.18"
+HOST_VERSION = "1.2.4"
+BUILD_ID = "darren-v1.2.4-cache.1"
+SOURCE_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 DEFAULT_OUTPUT_DIR = Path.home() / "Downloads" / "video_downloads"
 LOG_PATH = Path(os.environ.get("VIDEO_HELPER_LOG_PATH") or Path.home() / "Library/Logs/DarrenVideoHelper/native-host.log")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
@@ -42,9 +44,6 @@ DOWNLOAD_IDLE_TIMEOUT = 90
 NATIVE_INPUT = None
 STATE_DIR = Path(os.environ.get("VIDEO_HELPER_STATE_DIR") or Path.home() / "Library/Application Support/DarrenVideoHelper/jobs")
 
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hls_engine import Engine as HlsEngine, HlsError, Cancelled as HlsCancelled, safe_directory, safe_title, sha_file, atomic_json, remote_url
 
 class OutputValidationError(RuntimeError):
     pass
@@ -76,7 +75,8 @@ def read_state(job_id):
 def write_state(job_id, patch):
     STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     saved = read_state(job_id)
-    if saved.get("status") == "completed" and patch.get("status", "completed") != "completed":
+    if (saved.get("status") == "completed" and patch.get("status", "completed") != "completed"
+            and not patch.get("verificationFailure")):
         LOGGER.info("job=%s IGNORED_STALE_TERMINAL_UPDATE COMPLETED -> %s attempt=%s",
                     job_id, patch.get("status"), patch.get("attemptId"))
         return saved
@@ -90,8 +90,11 @@ def write_state(job_id, patch):
     saved.update(patch)
     saved.update(jobId=job_id, updatedAt=time.time())
     target = state_path(job_id)
-    temporary = target.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(saved, ensure_ascii=False))
+    temporary = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    with temporary.open("w", encoding="utf-8") as stream:
+        json.dump(saved, stream, ensure_ascii=False)
+        stream.flush()
+        os.fsync(stream.fileno())
     temporary.chmod(0o600)
     os.replace(temporary, target)
     return saved
@@ -121,16 +124,31 @@ def emit_event(payload, notify=True):
     job_id = payload.get("jobId")
     context = JOB_CONTEXT.get(job_id, {})
     payload.setdefault("attemptId", context.get("attemptId", ""))
+    payload.setdefault("buildId", BUILD_ID)
+    payload.setdefault("sourceHash", SOURCE_HASH)
     event = payload.get("event") or payload.get("type")
     states = {"download_started": "downloading", "finalizing": "finalizing",
               "completed": "completed", "failed": "failed", "incomplete": "incomplete"}
     if job_id and event in states:
         if states[event] in ("completed", "failed", "incomplete"):
-            payload["exitCode"] = read_state(job_id).get("exitCode")
+            saved_state = read_state(job_id)
+            payload["exitCode"] = saved_state.get("exitCode")
+            payload["stage"] = (saved_state.get("postprocess") or {}).get("failedStage") or saved_state.get("stage", "")
+            payload["failedStage"] = (saved_state.get("postprocess") or {}).get("failedStage")
+            payload["diskSpace"] = (saved_state.get("postprocess") or {}).get("disk")
+            payload["canResume"] = bool(saved_state.get("downloadComplete") or saved_state.get("workDir"))
+            payload["stageExitCodes"] = saved_state.get("stageExitCodes", {})
             with job_log(job_id) as record:
                 record(event, message=redacted_output(payload.get("message", "")),
                        error=redacted_output(payload.get("error", "")))
         saved = write_state(job_id, {**payload, "status": states[event]})
+        if event == "completed" and saved.get("expireCache"):
+            try:
+                import cache_policy
+                if cache_policy.collect(sys.modules[__name__], job_id, True):
+                    payload["canResume"] = False
+            except Exception:
+                LOGGER.warning("Cache maintenance deferred")
         LOGGER.info("job=%s attempt=%s terminal_transition=%s basename=%s", job_id,
                     payload.get("attemptId"), states[event], Path(saved.get("outputPath") or "").name)
     if notify:
@@ -142,7 +160,7 @@ def incomplete(job_id, message, details=""):
         return
     emit_event({"type": "incomplete", "event": "incomplete", "jobId": job_id,
                 "message": message, "error": message, "details": diagnostic_details(details or message),
-                "retryable": True, "canResume": False, "validationPending": bool(read_state(job_id).get("validationPending"))})
+                "retryable": True, "validationPending": bool(read_state(job_id).get("validationPending"))})
     TERMINAL_JOB_TYPES[job_id] = "incomplete"
 
 
@@ -188,7 +206,7 @@ def redacted_url(value):
         parsed = urlsplit(str(value))
         if parsed.scheme not in ("http", "https"):
             return str(value)
-        return urlunsplit((parsed.scheme, parsed.netloc.rsplit("@", 1)[-1], parsed.path, "", ""))
+        return urlunsplit((parsed.scheme, parsed.netloc.rsplit("@", 1)[-1], "/<redacted-path>", "", ""))
     except (TypeError, ValueError):
         return "<invalid-url>"
 
@@ -209,9 +227,18 @@ def redacted_command(command):
             redact_next = False
             continue
         result.append(redacted_url(text) if text.startswith(("http://", "https://")) else text)
-        if text in ("--add-header", "--cookies", "--cookies-from-browser", "-headers", "-f"):
+        if text in ("--add-header", "--cookies", "--cookies-from-browser", "-headers"):
             redact_next = True
     return result
+
+
+def scrub_diagnostic(value):
+    if isinstance(value, dict):
+        return {k: ("<redacted>" if k.lower() in ("cookie", "authorization", "headers", "token", "password", "key")
+                    else scrub_diagnostic(v)) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [scrub_diagnostic(v) for v in value]
+    return redacted_output(value) if isinstance(value, str) else value
 
 
 def app_dir():
@@ -221,8 +248,6 @@ def app_dir():
 
 
 def bundled_tool_candidates(name):
-    if os.environ.get("VIDEO_HELPER_EXTERNAL_TOOLS") == "1":
-        return
     names = [name]
     if os.name == "nt" and not name.lower().endswith(".exe"):
         names.insert(0, f"{name}.exe")
@@ -248,17 +273,18 @@ def read_message():
     if len(raw_length) != 4:
         raise RuntimeError("Invalid native messaging frame.")
     message_length = struct.unpack("<I", raw_length)[0]
-    if message_length <= 0 or message_length > 1024 * 1024:
+    if message_length <= 0 or message_length > 64 * 1024 * 1024:
         raise RuntimeError("Native message is too large.")
     data = sys.stdin.buffer.read(message_length)
     if len(data) != message_length:
         raise RuntimeError("Incomplete native message.")
-    message = json.loads(data.decode("utf-8"))
-    if not isinstance(message, dict): raise RuntimeError("Native message must be an object")
-    return message
+    return json.loads(data.decode("utf-8"))
 
 
 def send_message(payload):
+    if "--recover-job" in sys.argv:
+        print(json.dumps(scrub_diagnostic(payload), ensure_ascii=False))
+        return
     encoded = json.dumps(payload, ensure_ascii=True).encode("utf-8")
     try:
         sys.stdout.buffer.write(struct.pack("<I", len(encoded)))
@@ -280,7 +306,8 @@ def job_log(job_id):
         def record(event, **fields):
             log.write(json.dumps({"time": time.time(), "event": event,
                                   "attemptId": JOB_CONTEXT.get(job_id, {}).get("attemptId", ""),
-                                  **fields}, ensure_ascii=False) + "\n")
+                                  "buildId": BUILD_ID, "sourceHash": SOURCE_HASH,
+                                  **scrub_diagnostic(fields)}, ensure_ascii=False) + "\n")
         yield record
 
 
@@ -322,13 +349,12 @@ def progress(job_id, message, percent=None, speed="", eta="", line="", stage="do
         payload["eta"] = eta
     if line:
         payload["line"] = line.rstrip()
+    write_state(job_id, {"stage": stage})
     emit_event(payload)
     return True
 
 
 def complete(job_id, output_path, probe, notify=True):
-    if JOB_CONTEXT.get(job_id, {}).get("publishRoot"):
-        output_path = publish_legacy_output(job_id, output_path, probe)
     if job_id in TERMINAL_JOB_TYPES:
         LOGGER.info(
             "job=%s ignored duplicate complete after terminal=%s",
@@ -351,15 +377,12 @@ def complete(job_id, output_path, probe, notify=True):
         "hasAudio": probe.get("hasAudio", False),
         "videoCodec": probe.get("videoCodec", ""),
         "audioCodec": probe.get("audioCodec", ""),
-        "fragmentsDone": probe.get("fragmentsDone", 0),
-        "fragmentsTotal": probe.get("fragmentsTotal", 0),
-        "integrityVerified": True,
-        "canResume": False,
-        "phase": "completed",
         "warningCount": probe.get("warningCount", 0),
         "warnings": probe.get("warnings", []),
         "unverifiedOutput": False,
+        "verificationFailure": False,
         "validationPending": False,
+        "stage": "completed",
         "error": "",
         "details": "",
     }, notify=notify)
@@ -399,7 +422,7 @@ def sanitize_filename(value):
     value = re.sub(r"\s+", " ", value).strip(" .")
     if not value:
         value = "video"
-    return value.encode("utf-8")[:180].decode("utf-8", errors="ignore")
+    return value[:150]
 
 
 def validate_url(url):
@@ -412,20 +435,18 @@ def validate_url(url):
 def tool_path(name):
     if name in TOOL_CACHE:
         return TOOL_CACHE[name]
-    candidates = []
-    if name == "yt-dlp" and os.environ.get("VIDEO_HELPER_YTDLP_PATH"):
-        candidates.append(Path(os.environ["VIDEO_HELPER_YTDLP_PATH"]))
-    candidates += list(bundled_tool_candidates(name))
-    found = shutil.which(name)
-    if found:
-        candidates.append(Path(found))
-    candidates += [Path(prefix) / name for prefix in ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")]
+    candidates = list(bundled_tool_candidates(name))
+    if os.environ.get("VIDEO_HELPER_ALLOW_EXTERNAL_TOOLS") == "1":
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+        candidates += [Path(prefix) / name for prefix in ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")]
     for candidate in dict.fromkeys(candidates):
         if not candidate.is_file() or not os.access(candidate, os.X_OK):
             continue
         try:
             check = subprocess.run([str(candidate), "-version" if name in ("ffmpeg", "ffprobe") else "--version"],
-                                   capture_output=True, timeout=15)
+                                   capture_output=True, timeout=60 if name == "yt-dlp" else 15)
             if check.returncode != 0:
                 LOGGER.warning("tool=%s unusable candidate=%s exit=%s", name, candidate, check.returncode)
                 continue
@@ -459,14 +480,17 @@ def build_ytdlp_command(message, target_url, output_dir, output_name):
     headers = message.get("headers") or {}
     settings = message.get("settings") or {}
     direct_media = message.get("kind") in ("hls_master", "hls_media", "mp4", "webm")
-    auto_cookies = settings.get("autoCookies", False) is True and not direct_media and not headers.get("cookie")
+    auto_cookies = settings.get("autoCookies", True) and not direct_media and not headers.get("cookie")
     selected_quality = message.get("qualityPreference") or settings.get("defaultQuality") or "best"
     selector = quality_selector(selected_quality)
     if message.get("renditionUrl"):
         url_value = validate_url(message["renditionUrl"]).replace('"', '%22')
         video = f'bv*[url="{url_value}"]'
-        audio_value = validate_url(message["renditionAudioUrl"]).replace('"', '%22')
-        selector = f'{video}+ba[url="{audio_value}"]'
+        if message.get("renditionAudioUrl"):
+            audio_value = validate_url(message["renditionAudioUrl"]).replace('"', '%22')
+            selector = f'{video}+ba[url="{audio_value}"]'
+        else:
+            selector = f'b[url="{url_value}"]/{video}'
 
     command = [
         ytdlp,
@@ -475,7 +499,7 @@ def build_ytdlp_command(message, target_url, output_dir, output_name):
         "--ffmpeg-location",
         tool_path("ffmpeg"),
         "--no-playlist",
-        "--no-continue",
+        "--continue",
         "--retries",
         "5",
         "--fragment-retries",
@@ -495,8 +519,12 @@ def build_ytdlp_command(message, target_url, output_dir, output_name):
         "--no-embed-chapters",
         "--merge-output-format",
         "mp4",
-        "--remux-video",
-        "mp4",
+        "--fixup",
+        "never",
+        "--keep-video",
+        "--hls-prefer-native",
+        "--compat-options",
+        "no-direct-merge",
         "--referer",
         headers.get("referer") or message.get("referer") or page_url or url,
         "-f",
@@ -504,18 +532,15 @@ def build_ytdlp_command(message, target_url, output_dir, output_name):
         "-P",
         str(output_dir),
         "-P",
-        f"temp:{job_temp_dir(output_dir, Path(output_name).stem)}",
+        f"temp:{output_dir}",
         "-o",
-        output_name.replace("%", "%%"),
+        output_name,
     ]
 
-    command.append("--abort-on-unavailable-fragments")
-    settings = message.get("settings") or {}
-    retries = max(0, min(8, int(settings.get("networkRetries", 4))))
-    timeout = max(2, min(60, int(settings.get("networkTimeout", 20))))
-    command[command.index("--retries") + 1] = str(retries)
-    command[command.index("--fragment-retries") + 1] = str(retries)
-    command[command.index("--socket-timeout") + 1] = str(timeout)
+    if message.get("kind") in ("hls_master", "hls_media"):
+        command[command.index("--retries") + 1] = "0"
+        command[command.index("--fragment-retries") + 1] = "2"
+        command.append("--abort-on-unavailable-fragments")
     if auto_cookies:
         command.extend(["--cookies-from-browser", "chrome"])
 
@@ -566,6 +591,8 @@ def resume_sidecar(suffix):
 
 def cleanup_sidecars(output_dir, stems, since, keep_path=None, discard_resume=False):
     removed = []
+    if not keep_path:
+        return removed
     for stem in set(stems):
         temp = job_temp_dir(output_dir, stem)
         candidates = matching_files(output_dir, [stem], since)
@@ -802,52 +829,17 @@ def recover_legacy_outputs():
 
 
 def validate_final_output(job_id, output_path, expected_duration=0, require_audio=False, enforce_duration=False, expected_height=0, verify_decode=False):
-    # Never delete a final artifact on validation/tool failure.
-    if output_path.suffix.lower() != ".mp4":
-        raise OutputValidationError("下载结果不是最终 MP4，文件已保留。")
-    try:
-        probe = ffprobe_info(output_path)
-    except subprocess.TimeoutExpired as error:
-        write_state(job_id, {"validationPending": True})
-        raise OutputValidationTimeout("成品已保存，ffprobe 读取超时。可重新校验。") from error
-    except Exception as error:
-        if output_path.is_file():
-            write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-        raise OutputValidationError(f"MP4 校验未通过，文件已保留；请检查 ffprobe/文件：{error}") from error
-    if require_audio and not probe.get("hasAudio"):
-        write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-        raise OutputValidationError("成品没有音频，文件已保留。")
-    if expected_height and probe.get("height") != expected_height:
-        write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-        raise OutputValidationError(f"成品高度 {probe.get('height', 0)}p 与所选资源 {expected_height}p 不符，文件已保留。")
-    expected = float(expected_duration or 0)
-    actual = float(probe.get("duration") or 0)
-    warnings = []
-    if enforce_duration and expected > 0 and abs(actual - expected) > max(1, min(3, expected * 0.01)):
-        write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-        raise OutputValidationError(f"成品时长 {actual:.1f}s 与选定资源 {expected:.1f}s 不符，文件已保留。")
-    if expected > 0 and abs(actual - expected) > max(5, expected * 0.08):
-        warning = f"网页时长与最终 MP4 不一致（网页 {expected:.1f}s，成品 {actual:.1f}s）；以 ffprobe 成品校验为准。"
-        warnings.append(warning)
-        LOGGER.warning("job=%s completed_with_warning duration_mismatch expected=%s actual=%s",
-                       job_id, expected, actual)
-    if verify_decode:
+    with job_log(job_id) as record:
         try:
-            verify_video_decode(job_id, output_path, actual)
-        except OutputValidationTimeout:
+            progress(job_id, "正在完整验证已保存的 MP4…", stage="validating")
+            probe = local_processor(job_id, record).validate(job_id, output_path, expected_duration,
+                           require_audio, expected_height, bool(enforce_duration))
+            write_state(job_id, {"validationPending": False, "unverifiedOutput": False})
+            return output_path, probe
+        except Exception as error:
+            record("validation_exception", error=str(error), stack=traceback.format_exc())
             write_state(job_id, {"validationPending": True})
-            raise
-        except OSError as error:
-            write_state(job_id, {"validationPending": True})
-            raise OutputValidationTimeout("成品已保存，FFmpeg 无法启动。请检查安装后重新校验。") from error
-        except RuntimeError as error:
-            write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-            raise OutputValidationError(f"成品视频解码失败，文件已保留。{error}") from error
-    probe["warnings"] = warnings
-    probe["warningCount"] = len(warnings)
-    LOGGER.info("job=%s final_exists=true basename=%s size=%s ffprobe=ok duration=%s expected=%s",
-                job_id, output_path.name, probe.get("fileSize"), actual, expected)
-    return output_path, probe
+            raise OutputValidationError(f"成品验证未通过，文件已保留：{error}") from error
 
 
 def cookie_store_failed(output):
@@ -912,11 +904,67 @@ def parse_progress_line(line):
     return percent, speed, eta
 
 
+def worker_python():
+    bundled = app_dir() / "runtime/bin/python3"
+    if bundled.is_file():
+        return str(bundled)
+    # Development only: use the Python environment owning the verified yt-dlp.
+    executable = Path(tool_path("yt-dlp"))
+    try:
+        first = executable.read_text().splitlines()[0]
+        interpreter = Path(first[2:].strip())
+        if first.startswith("#!/") and interpreter.is_file():
+            return str(interpreter)
+    except (OSError, UnicodeError):
+        pass
+    return sys.executable
+
+
+def local_processor(job_id, record):
+    from reliability import PostProcessor
+    return PostProcessor(tool_path("ffmpeg"), tool_path("ffprobe"), BUILD_ID,
+                         read_state, write_state, record,
+                         lambda stage, message: progress(job_id, message, stage=stage),
+                         lock_dir=STATE_DIR / "merge-locks")
+
+
+def load_receipt(path, root):
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > 1024 * 1024:
+        return None
+    receipt = json.loads(path.read_text())
+    if not receipt.get("downloadComplete") or not receipt.get("inputs"):
+        return None
+    for item in receipt["inputs"]:
+        source = Path(item["path"])
+        if source.is_symlink() or not source.is_file() or source.resolve().parent != root.resolve():
+            raise OutputValidationError("下载回执输入不存在或路径不安全；缓存保留。")
+    return receipt
+
+
+def postprocess_receipt(job_id, message, receipt, output_path):
+    # A successful receipt exists only after every selected track finished.
+    write_state(job_id, {"downloadComplete": True, "downloadInputs": receipt["inputs"],
+                         "downloadMode": receipt.get("mode", "single"),
+                         "mediaDuration": receipt.get("duration", 0), "downloadExitCode": 0})
+    with job_log(job_id) as record:
+        try:
+            return local_processor(job_id, record).process(
+                job_id, receipt["inputs"], output_path,
+                expected_duration=receipt.get("duration") or message.get("expectedDuration") or 0,
+                require_audio=requires_audio(message), expected_height=message.get("expectedHeight", 0),
+                mode=receipt.get("mode", "single"), enforce_duration=True)
+        except Exception as error:
+            record("postprocess_exception", error=str(error), stack=traceback.format_exc())
+            raise OutputValidationError(str(error)) from error
+
+
 def run_ytdlp_attempt(job_id, message, target_url, output_dir, stem, label):
-    output_name = f"{stem}.mp4"
-    expected_output_path = output_dir / output_name
-    command = build_ytdlp_command(message, target_url, output_dir, output_name)
+    expected_output_path = output_dir / f"{stem}.mp4"
     temp = job_temp_dir(output_dir, stem)
+    # Metadata/source media stay private in a job-owned directory. No MP4 is
+    # exposed at the final path until local verification and atomic publication.
+    output_name = stem.replace("%", "%%") + ".%(ext)s"
+    command = build_ytdlp_command(message, target_url, temp, output_name)
     if temp.is_symlink() or temp.parent.is_symlink():
         raise OSError("下载临时目录是符号链接。")
     temp.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -924,16 +972,28 @@ def run_ytdlp_attempt(job_id, message, target_url, output_dir, stem, label):
         destination = temp / path.name
         if resume_sidecar(path.name[len(stem):]) and not (destination.exists() or destination.is_symlink()):
             path.rename(destination)
+    receipt_path = temp / "download-complete.json"
+    receipt = load_receipt(receipt_path, temp)
+    if receipt and message.get("_deferPostprocess"):
+        return Path(receipt["inputs"][0]["path"]), "Resumed complete local track", time.time()
+    if receipt:
+        final, _ = postprocess_receipt(job_id, message, receipt, expected_output_path)
+        return final, "Resumed local postprocessing without network", time.time()
+    command = [worker_python(), str(app_dir() / "download_worker.py"), str(receipt_path), *command[1:]]
     started_at = time.time()
-
-    progress(job_id, f"{label}：调用 yt-dlp 下载并合并为 MP4...")
+    free = shutil.disk_usage(temp).free
+    required = max(64 * 1024 * 1024, int(message.get("expectedFileSize") or 0))
+    with job_log(job_id) as record:
+        record("download_disk_preflight", freeBytes=free, requiredBytes=required)
+    if free < required:
+        raise OutputValidationError("磁盘空间不足，未开始下载，已有缓存保留。")
+    progress(job_id, f"{label}：正在下载所选媒体，合并将在下载完成后独立执行…")
     output_lines = []
     last_progress_sent = 0.0
     process = None
 
     return_code = None
-    pending = queue.Queue(maxsize=512)
-    readers_stop = threading.Event()
+    pending = queue.Queue()
     readers = []
     with job_log(job_id) as record:
         record("process_start", command=redacted_command(command), toolVersions=TOOL_VERSIONS)
@@ -948,18 +1008,14 @@ def run_ytdlp_attempt(job_id, message, target_url, output_dir, stem, label):
             )
             LOGGER.info("job=%s yt-dlp started pid=%s", job_id, process.pid)
 
-            def offer(item):
-                while not readers_stop.is_set():
-                    try: pending.put(item, timeout=0.1); return True
-                    except queue.Full: continue
-                return False
             def drain(source, pipe):
                 try:
                     for line in pipe:
-                        if not offer((source,line)): break
+                        pending.put((source, line))
                 finally:
-                    if hasattr(pipe, "close"): pipe.close()
-                    offer((source,None))
+                    if hasattr(pipe, "close"):
+                        pipe.close()
+                    pending.put((source, None))
 
             pipes = {"stdout": process.stdout, "stderr": getattr(process, "stderr", None)}
             active = {source for source, pipe in pipes.items() if pipe is not None}
@@ -1016,45 +1072,31 @@ def run_ytdlp_attempt(job_id, message, target_url, output_dir, stem, label):
             record("process_interrupted", reason=str(error))
             cleanup_sidecars(output_dir, [stem], started_at)
             if isinstance(error, NativePipeClosed):
-                write_state(job_id, {"status": "incomplete", "message": "下载连接中断，已保留临时数据；该旧引擎不能验证分片续传。"})
+                write_state(job_id, {"status": "incomplete", "message": "下载中断；有效缓存已保留，可续传。"})
             raise
         finally:
-            # The child has exited. Stop bounded reader queues before joining.
-            readers_stop.set()
-            # Preserve any last lines buffered during cancellation.
+            # The child has exited. Preserve any last lines buffered during cancellation.
             for reader in readers:
                 reader.join(timeout=0.25)
             while not pending.empty():
                 source, line = pending.get_nowait()
                 if line is not None:
                     record(source, line=redacted_output(line))
-            record("process_exit", exitCode=return_code)
-            write_state(job_id, {"exitCode": return_code})
+            record("process_exit", exitCode=return_code, stage="downloading")
+            codes = read_state(job_id).get("stageExitCodes", {})
+            codes["downloading"] = return_code
+            write_state(job_id, {"exitCode": return_code, "downloadExitCode": return_code, "stageExitCodes": codes})
             LOGGER.info("job=%s yt-dlp exited code=%s", job_id, return_code)
 
     combined_output = "".join(output_lines)
-    output_path = exact_mp4_file(output_dir, stem, started_at)
-    if output_path:
-        if return_code != 0:
-            write_state(job_id, {"unverifiedOutput": True, "validationPending": False})
-            raise OutputValidationError(f"yt-dlp 退出码为 {return_code}，无法确认所选资源完整。文件已保留。")
-        emit_event({"type": "finalizing", "event": "finalizing", "jobId": job_id,
-                    "message": "正在校验最终 MP4…", "outputPath": str(output_path)})
-        _, probe = validate_final_output(job_id, output_path, message.get("expectedDuration") or 0,
-                                        requires_audio(message), message.get("enforceDuration", False),
-                                        message.get("expectedHeight", 0))
-        if return_code != 0 and probe["warningCount"] and message.get("kind") in ("hls_master", "hls_media"):
-            write_state(job_id, {"unverifiedOutput": True})
-            raise OutputValidationError("yt-dlp 失败，成品与预期时长不符。文件已保留，可重试。")
-        if return_code != 0:
-            progress(job_id, "末尾报错，但最终 MP4 已通过校验。", percent="100", stage="merging")
+    receipt = load_receipt(receipt_path, temp)
+    if return_code == 0 and receipt:
+        if message.get("_deferPostprocess"):
+            return Path(receipt["inputs"][0]["path"]), combined_output, started_at
+        output_path, _ = postprocess_receipt(job_id, message, receipt, expected_output_path)
         return output_path, combined_output, started_at
-
-    LOGGER.info("job=%s final_exists=false output=%s", job_id, expected_output_path)
-    if return_code is not None and return_code != 0:
-        combined_output += f"\nyt-dlp exited with code {return_code} and no valid MP4 was found."
-    else:
-        combined_output += "\nDownload finished, but no valid MP4 video output was found."
+    # No guessing from an old filename or a partial MP4 when the downloader failed.
+    combined_output += f"\nDownloader exit={return_code}; no complete selected-input receipt. Cache retained."
     return None, combined_output, started_at
 
 
@@ -1092,7 +1134,7 @@ def is_retryable_failure(output):
 def run_ytdlp_with_retries(job_id, message, target_url, output_dir, stem, label, attempts=2):
     combined = []
     earliest_started_at = time.time()
-    allow_cookie_fallback = (message.get("settings") or {}).get("autoCookies", False) is True and message.get("kind") not in ("hls_master", "hls_media", "mp4", "webm")
+    allow_cookie_fallback = (message.get("settings") or {}).get("autoCookies", True) and message.get("kind") not in ("hls_master", "hls_media", "mp4", "webm")
     for attempt in range(1, max(1, attempts) + 1):
         attempt_label = label if attempts == 1 else f"{label}（尝试 {attempt}/{attempts}）"
         output_path, output, started_at = run_ytdlp_attempt(
@@ -1169,223 +1211,148 @@ def build_ffmpeg_dash_command(message, video_url, audio_url, output_path):
 
 def run_bilibili_dash_attempt(job_id, message, output_dir, stem):
     direct = message.get("directMedia") or {}
-    video_urls = [direct.get("videoUrl"), *(direct.get("videoBackupUrls") or [])]
-    audio_urls = [direct.get("audioUrl"), *(direct.get("audioBackupUrls") or [])]
-    video_urls = list(dict.fromkeys(url for url in video_urls if url))[:3]
-    audio_urls = list(dict.fromkeys(url for url in audio_urls if url))[:3]
-    if not video_urls or not audio_urls:
-        return None, "Bilibili playinfo did not contain both video and audio DASH URLs.", time.time()
-
-    output_path = output_dir / f"{stem}.mp4"
-    started_at = time.time()
-    outputs = []
-    attempt_count = max(len(video_urls), len(audio_urls))
-    for index in range(attempt_count):
-        video_url = video_urls[min(index, len(video_urls) - 1)]
-        audio_url = audio_urls[min(index, len(audio_urls) - 1)]
-        try:
-            output_path.unlink()
-        except OSError:
-            pass
-        progress(
-            job_id,
-            f"正在下载并合并 Bilibili DASH 音视频（线路 {index + 1}/{attempt_count}）...",
-            stage="merging",
-        )
-        command = build_ffmpeg_dash_command(message, video_url, audio_url, output_path)
-        LOGGER.info(
-            "job=%s bilibili ffmpeg command=%s",
-            job_id,
-            json.dumps(redacted_command(command), ensure_ascii=False),
-        )
-        process = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-        )
-        output = process.stdout or ""
-        outputs.append(output)
-        if process.returncode == 0 and output_path.is_file():
-            try:
-                probe = ffprobe_info(output_path)
-                if not probe.get("hasAudio"):
-                    raise RuntimeError("merged MP4 does not contain audio")
-            except Exception as error:
-                outputs.append(f"Bilibili DASH output validation failed: {error}")
-            else:
-                return output_path, "\n".join(outputs), started_at
-        try:
-            output_path.unlink()
-        except OSError:
-            pass
-    return None, "\n".join(outputs), started_at
+    tracks = []
+    logs = []
+    started = time.time()
+    for role in ("video", "audio"):
+        urls = list(dict.fromkeys(u for u in [direct.get(role + "Url"), *(direct.get(role + "BackupUrls") or [])] if u))[:3]
+        if not urls:
+            return None, f"Missing {role} URL", started
+        path = None
+        for url in urls:
+            payload = {**message, "kind": "mp4", "renditionUrl": None, "_deferPostprocess": True,
+                       "settings": {**(message.get("settings") or {}), "autoCookies": False}}
+            path, output, _ = run_ytdlp_attempt(job_id, payload, url, output_dir, stem + "." + role, role)
+            logs.append(output)
+            if path:
+                break
+        if not path:
+            return None, "\n".join(logs), started
+        tracks.append({"path": str(path), "role": role})
+    receipt = {"inputs": tracks, "mode": "av", "duration": message.get("expectedDuration") or 0}
+    path, _ = postprocess_receipt(job_id, message, receipt, output_dir / (stem + ".mp4"))
+    return path, "\n".join(logs), started
 
 
-def legacy_download(message):
+def run_download(message):
     job_id = message.get("jobId") or "job"
     settings = message.get("settings") or {}
-    output_dir = Path(os.path.expanduser(settings.get("outputDir") or message.get("outputDir") or DEFAULT_OUTPUT_DIR))
-    output_dir.mkdir(parents=True, exist_ok=True)
-    LOGGER.info(
-        "job=%s download start kind=%s page=%s resource=%s output=%s",
-        job_id,
-        message.get("kind") or "",
-        redacted_url(message.get("pageUrl") or ""),
-        redacted_url(message.get("url") or ""),
-        output_dir,
-    )
-
-    LOGGER.info("job=%s url_lifecycle detectedAt=%s downloadStartedAt=%s context=%s beforeHash=%s afterHash=%s",
-                job_id, message.get("detectedAt"), message.get("downloadStartedAt") or int(time.time() * 1000),
-                json.dumps(media_url_diagnostics(message.get("url") or "")),
-                message.get("refreshBeforeHash"), message.get("refreshAfterHash"))
-    title = message.get("sourceTitle") or message.get("pageTitle") or "video"
-    stem = sanitize_filename(title)
     saved = read_state(job_id)
-    if verify_saved_output(job_id, saved):
-        return
+    output_dir = Path(os.path.expanduser(settings.get("outputDir") or message.get("outputDir") or DEFAULT_OUTPUT_DIR))
+    title = message.get("sourceTitle") or message.get("pageTitle") or "video"
+    stem = sanitize_filename(title).encode("utf-8")[:160].decode("utf-8", errors="ignore")
+    stem += " " + hashlib.sha256(job_id.encode()).hexdigest()[:24]
     if saved.get("outputPath"):
-        output_path = Path(saved["outputPath"])
-        output_dir, stem = output_path.parent, output_path.stem
-    else:
-        stem = f"{stem.encode('utf-8')[:160].decode('utf-8', errors='ignore')} {hashlib.sha256(job_id.encode()).hexdigest()[:24]}"
-    write_state(job_id, {"outputPath": str(output_dir / (stem + ".mp4")),
-                         "expectedDuration": message.get("expectedDuration") or 0,
-                         "enforceDuration": message.get("enforceDuration", False),
-                         "expectedHeight": message.get("expectedHeight", 0),
-                         "verifyDecode": message.get("exactSelection", False),
-                         "requireAudio": requires_audio(message)})
+        target = Path(saved["outputPath"])
+        output_dir, stem = target.parent, target.stem
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if output_dir.is_symlink():
+        raise OutputValidationError("输出目录为符号链接，缓存保留。")
+    if not saved.get("outputPath"):
+        output_dir = output_dir.resolve()
+        import cache_policy as policy
+        if shutil.disk_usage(output_dir).free < policy.RESERVE or policy.usage(sys.modules[__name__], output_dir) >= policy.LIMIT:
+            raise OutputValidationError("可用空间低于 5 GiB 或缓存已达 20 GiB。请先回收缓存再开始新任务。")
+        write_state(job_id, {"expireCache": True})
+    if saved.get("cacheCleanedAt") and saved.get("cacheExpired"):
+        write_state(job_id, {"cacheCleanedAt": None, "cacheExpired": False, "postprocess": {}})
+    target = output_dir / (stem + ".mp4")
+    expected = message.get("expectedDuration") or saved.get("expectedDuration") or 0
+    require_audio = requires_audio(message) or saved.get("requireAudio", False)
+    expected_height = message.get("expectedHeight") or saved.get("expectedHeight") or 0
+    message = {**message, "expectedDuration": expected, "expectedHeight": expected_height}
+    write_state(job_id, {"outputPath": str(target), "expectedDuration": expected,
+                         "requireAudio": require_audio, "expectedHeight": expected_height,
+                         "buildId": BUILD_ID, "sourceHash": SOURCE_HASH})
+    # Recover the latest durable local stage before parsing any expired URL.
+    if saved.get("engine") == "checkpoint-hls" and saved.get("workDir") and not saved.get("downloadComplete"):
+        from legacy_cache import import_checkpoint
+        progress(job_id, "校验旧检查点与每个本地分片…", stage="preflight")
+        receipt = import_checkpoint(job_id, saved["workDir"], job_temp_dir(output_dir, stem) / "legacy-import")
+        output_path, probe = postprocess_receipt(job_id, message, receipt, target)
+        complete(job_id, output_path, probe)
+        return
+    if saved.get("downloadComplete") and saved.get("downloadInputs"):
+        receipt = {"inputs": saved["downloadInputs"], "mode": saved.get("downloadMode", "single"),
+                   "duration": saved.get("mediaDuration") or expected}
+        output_path, probe = postprocess_receipt(job_id, message, receipt, target)
+        complete(job_id, output_path, probe)
+        return
+    if target.is_file() and not target.is_symlink():
+        if saved.get("downloadExitCode", saved.get("exitCode")) != 0 and not (saved.get("postprocess") or {}).get("published"):
+            raise OutputValidationError("已有 MP4 缺少完整下载成功证据，不能仅凭可解码判定完整；文件保留，请导出诊断。")
+        _, probe = validate_final_output(job_id, target, expected, require_audio,
+                       saved.get("enforceDuration", False) or message.get("enforceDuration", False), expected_height, True)
+        complete(job_id, target, probe)
+        return
+    if message.get("_localOnly"):
+        raise OutputValidationError("没有足够的完整本地输入；保留旧缓存，未发起网络下载。")
     emit_event({"type": "download_started", "event": "download_started", "jobId": job_id,
-                "outputPath": str(output_dir / (stem + ".mp4")), "message": "开始下载或续传…"})
-
-    progress(job_id, "Checking yt-dlp, ffmpeg and ffprobe...")
-    tool_path("yt-dlp")
-    tool_path("ffmpeg")
-    tool_path("ffprobe")
-
+                "outputPath": str(target), "message": "开始下载或续传…"})
+    for name in ("yt-dlp", "ffmpeg", "ffprobe"):
+        tool_path(name)
     stream_url = validate_url(message.get("url"))
     if message.get("renditionMasterUrl"):
         stream_url = validate_url(message["renditionMasterUrl"])
         message = {**message, "headers": message.get("renditionMasterHeaders") or {}}
-
-    page_url = message.get("pageUrl") or ""
-    kind = message.get("kind") or ""
-    prefer_page = bool(message.get("preferPageUrl"))
-
-    existing = exact_mp4_file(output_dir, stem, 0)
-    if existing and (saved.get("unverifiedOutput") or saved.get("verifyDecode") and saved.get("exitCode") not in (None, 0)):
-        preserved = existing.with_name(f"{existing.stem}.unverified-{time.time_ns()}.mp4")
-        existing.rename(preserved)
-        write_state(job_id, {"unverifiedOutput": False, "validationPending": False})
-        existing = None
-    if existing:
-        existing, probe = validate_final_output(job_id, existing, message.get("expectedDuration") or 0,
-                                                requires_audio(message), message.get("enforceDuration", False),
-                                        message.get("expectedHeight", 0), message.get("exactSelection", False))
-        cleanup_sidecars(output_dir, [stem], 0, keep_path=existing)
-        complete(job_id, existing, probe)
-        return
-    output_path = None
-    write_state(job_id, {"exitCode": None, "validationPending": False})
-    first_output = ""
-    first_started_at = time.time()
-    first_target = page_url if (prefer_page or kind == "segment") and page_url else stream_url
+    page_url, kind = message.get("pageUrl") or "", message.get("kind") or ""
+    first_target = page_url if (message.get("preferPageUrl") or kind == "segment") and page_url else stream_url
     if kind == "bilibili_dash" and message.get("directMedia"):
-        output_path, first_output, first_started_at = run_bilibili_dash_attempt(
-            job_id,
-            message,
-            output_dir,
-            stem,
-        )
+        output_path, output, started = run_bilibili_dash_attempt(job_id, message, output_dir, stem)
     else:
-        output_path, first_output, first_started_at = run_ytdlp_with_retries(
-            job_id,
-            message,
-            first_target,
-            output_dir,
-            stem,
-            "第一步",
-            attempts=1 if message.get("refreshAttempt") else 2
-        )
-
-    if not output_path and message.get("exactSelection") and kind in ("hls_master", "hls_media") and expired_media_status(first_output):
-        cleanup_sidecars(output_dir, [stem], first_started_at)
-        incomplete(job_id, classify_failure(first_output) + " 请刷新检测后重新选择该资源。", first_output[-8000:])
-        return
-
-    if not output_path and kind in ("hls_master", "hls_media") and expired_media_status(first_output):
-        status = expired_media_status(first_output)
-        cleanup_sidecars(output_dir, [stem], first_started_at)
-        LOGGER.warning("job=%s media_url_expired status=%s detectedAt=%s downloadStartedAt=%s context=%s refreshAttempt=%s",
-                       job_id, status, message.get("detectedAt"), message.get("downloadStartedAt"),
-                       json.dumps(media_url_diagnostics(first_target)), message.get("refreshAttempt", 0))
-        if message.get("refreshAttempt", 0) >= 1:
-            incomplete(job_id, "重新获取链接后仍失败。" + classify_failure(first_output))
-        else:
-            write_state(job_id, {"status": "incomplete", "message": "等待新媒体链接以续传。"})
-            send_message({"type": "refresh_required", "jobId": job_id, "status": status,
-                          "exitCode": read_state(job_id).get("exitCode"), "details": classify_failure(first_output),
-                          "message": "正在重新检测播放器的 HLS 链接…"})
-        return
-
-    used_stems = [stem]
-    allow_page_fallback = message.get("allowPageFallback") is True
-    if (
-        not output_path
-        and allow_page_fallback
-        and page_url
-        and (page_url != first_target or kind == "bilibili_dash")
-    ):
-        progress(job_id, "视频流 URL 失败，回退使用当前页面 URL...")
-        fallback_stem = stem
-        used_stems.append(fallback_stem)
-        output_path, second_output, second_started_at = run_ytdlp_with_retries(
-            job_id,
-            message,
-            page_url,
-            output_dir,
-            fallback_stem,
-            "回退"
-        )
-        first_output = first_output + "\n" + second_output
-        if output_path:
-            stem = fallback_stem
-            first_started_at = min(first_started_at, second_started_at)
-        else:
-            cleanup_sidecars(output_dir, used_stems, first_started_at)
-            raise RuntimeError(classify_failure(second_output, fallback=classify_failure(first_output)) + "\n\n" + first_output[-8000:])
-
-    if not output_path:
-        cleanup_sidecars(output_dir, used_stems, first_started_at)
-        temp = job_temp_dir(output_dir, stem)
-        if any(resume_sidecar(p.name[len(stem):]) for p in matching_files(output_dir, [stem], 0)
-               + (matching_files(temp, [stem], 0) if temp.is_dir() else [])):
-            incomplete(job_id, "下载未完成，临时数据已保留；可重新尝试。" + classify_failure(first_output), first_output[-8000:])
+        output_path, output, started = run_ytdlp_with_retries(job_id, message, first_target,
+                         output_dir, stem, "下载", attempts=1 if message.get("refreshAttempt") else 2)
+    if not output_path and expired_media_status(output) and kind in ("hls_master", "hls_media"):
+        # Expired transport credentials do not invalidate already saved bytes.
+        if message.get("refreshAttempt", 0) < 1 and not message.get("exactSelection"):
+            write_state(job_id, {"status": "incomplete", "message": "有效缓存保留，等待更新媒体链接。"})
+            send_message({"type": "refresh_required", "jobId": job_id, "status": expired_media_status(output),
+                          "exitCode": read_state(job_id).get("exitCode"), "buildId": BUILD_ID,
+                          "details": classify_failure(output), "message": "正在更新媒体链接以续传…"})
             return
-        raise RuntimeError(classify_failure(first_output) + "\n\n" + first_output[-8000:])
+    if not output_path and message.get("allowPageFallback") is True and page_url and page_url != first_target:
+        output_path, second, _ = run_ytdlp_with_retries(job_id, message, page_url, output_dir, stem, "页面资源")
+        output += "\n" + second
+    if not output_path:
+        incomplete(job_id, "下载未完成，已保留缓存。" + classify_failure(output), output[-8000:])
+        return
+    post = read_state(job_id).get("postprocess") or {}
+    if not post.get("published") or not post.get("probe"):
+        raise OutputValidationError("本地发布状态未确认；缓存保留。")
+    complete(job_id, output_path, post["probe"])
 
-    output_path, probe = validate_final_output(
-        job_id,
-        output_path,
-        expected_duration=message.get("expectedDuration") or 0,
-        require_audio=requires_audio(message),
-        enforce_duration=message.get("enforceDuration", False),
-        expected_height=message.get("expectedHeight", 0),
-        verify_decode=message.get("exactSelection", False),
-    )
-    cleanup_sidecars(output_dir, used_stems, first_started_at, keep_path=output_path)
-    complete(job_id, output_path, probe)
-    LOGGER.info(
-        "job=%s completed output=%s size=%s duration=%s video_streams=%s audio_streams=%s",
-        job_id,
-        output_path,
-        probe.get("fileSize", 0),
-        probe.get("duration", 0),
-        probe.get("videoStreams", 0),
-        probe.get("audioStreams", 0),
-    )
+
+def cleanup_completed_job(job_id):
+    from reliability import fingerprint
+    saved = read_state(job_id)
+    post = saved.get("postprocess") or {}
+    final = Path(saved.get("outputPath") or "")
+    if saved.get("status") != "completed" or not post.get("published") or not final.is_file() or final.is_symlink():
+        raise RuntimeError("仅允许清理已完成并验证发布的任务缓存。")
+    if fingerprint(final)["sha256"] != post.get("publishedSha256"):
+        raise RuntimeError("成品已变化或损坏，缓存保留。")
+    owned = job_temp_dir(final.parent, final.stem)
+    owned_roots = [owned, job_temp_dir(final.parent, final.stem + ".video"), job_temp_dir(final.parent, final.stem + ".audio")]
+    if any(folder.is_symlink() or folder.parent.is_symlink() for folder in owned_roots):
+        raise RuntimeError("缓存目录不安全，未清理。")
+    removed = []
+    for entry in saved.get("downloadInputs") or []:
+        path = Path(entry["path"])
+        if path.is_symlink() or not path.is_file() or not any(path.resolve().is_relative_to(folder.resolve()) for folder in owned_roots):
+            continue
+        if path.suffix.lower() in (".m3u8", ".m3u"):
+            # Imported HLS aliases are in our dedicated directory; the original
+            # beta checkpoint and .bin media are never included in this list.
+            from reliability import PostProcessor
+            manifest = local_processor(job_id, lambda *a, **k: None)._playlist(path)
+            for fragment in manifest["references"]:
+                fragment.unlink(); removed.append(str(fragment))
+        path.unlink(); removed.append(str(path))
+    receipt = owned / "download-complete.json"
+    if receipt.is_file() and not receipt.is_symlink():
+        receipt.unlink(); removed.append(str(receipt))
+    write_state(job_id, {"downloadComplete": False, "downloadInputs": [], "cacheCleanedAt": time.time()})
+    return {"jobId": job_id, "removed": removed, "finalPreserved": str(final), "legacySourcePreserved": True}
 
 
 def guarded_download(message):
@@ -1397,10 +1364,13 @@ def guarded_download(message):
         LOGGER.warning("job=%s response pipe closed", job_id)
         return False
     except OutputValidationError as error:
+        with job_log(job_id) as record:
+            record("job_exception", error=str(error), stack=traceback.format_exc())
         saved = read_state(job_id)
         path = Path(saved.get("outputPath") or "")
         if path.parent.is_dir() and saved.get("outputPath"):
             cleanup_sidecars(path.parent, [path.stem], 0)
+        write_state(job_id, {"status": "incomplete", "verificationFailure": True, "error": redacted_output(error)})
         incomplete(job_id, str(error))
         return True
     except FileNotFoundError as error:
@@ -1411,14 +1381,10 @@ def guarded_download(message):
         else:
             fail(job_id, f"内置下载工具缺失：{missing}", details=missing)
         return True
-    except OSError as error:
-        text="磁盘空间不足，任务已停止，临时数据已保留。" if error.errno in (28,122) else "输出文件不可写或媒体工具无法运行，请检查目录及依赖。"
-        saved=read_state(job_id);summary=checkpoint_summary(saved.get("workDir") or "") if saved.get("engine")=="checkpoint-hls" else {"canResume":False}
-        write_state(job_id,{"status":"failed","errorCode":"DISK_FULL" if error.errno in (28,122) else "FILE_IO",**summary})
-        fail(job_id,text,details=text)
-        return True
     except Exception as error:
-        message_text = str(error)
+        message_text = redacted_output(str(error))
+        with job_log(job_id) as record:
+            record("job_exception", error=message_text, stack=traceback.format_exc())
         LOGGER.exception("job=%s failed: %s", job_id, message_text.split("\n", 1)[0])
         fail(
             job_id,
@@ -1429,17 +1395,23 @@ def guarded_download(message):
 
 
 def handle_message(message):
-    validate_native_message(message)
     job_id = message.get("jobId") or "job"
     action = message.get("action")
     LOGGER.info("received action=%s job=%s", action or "", job_id)
     try:
+        if action == "cacheSweep":
+            import cache_policy
+            send_message({"type": "cacheSummary", **cache_policy.sweep(sys.modules[__name__], True, managed_only=True)})
+            return True
         if action == "ping":
+            for name in ("ffmpeg", "ffprobe", "yt-dlp"):
+                tool_path(name)
             send_message({
                 "type": "pong",
                 "jobId": job_id,
                 "ok": True,
                 "version": HOST_VERSION,
+                "buildId": BUILD_ID, "sourceHash": SOURCE_HASH, "toolVersions": TOOL_VERSIONS,
                 "logPath": str(LOG_PATH),
             })
             return True
@@ -1447,68 +1419,36 @@ def handle_message(message):
             page = diagnostic_page(job_id, max(0, int(message.get("offset") or 0)))
             send_message({"type": "job_diagnostics", "jobId": job_id, **page})
             return True
-        if action == "open":
-            saved=read_state(job_id);target=Path(saved.get("outputPath") or "")
-            if sys.platform!="darwin" or saved.get("status")!="completed" or not target.is_file() or target.is_symlink():
-                raise RuntimeError("Only verified completed macOS outputs can be opened")
-            subprocess.run(["/usr/bin/open","-R",str(target)],check=True,timeout=10)
-            send_message({"type":"open_ack","jobId":job_id})
-            return True
-        if action == "cancel":
-            control = state_path(job_id).with_suffix(".control.json")
-            STATE_DIR.mkdir(parents=True,exist_ok=True,mode=0o700)
-            keep_data = message.get("keepData") is not False
-            atomic_json(control,{"cancel": True, "keepData": keep_data, "attemptId": message.get("attemptId")})
-            if not keep_data:
-                try:
-                    with job_lock(job_id): clear_inactive_data(job_id)
-                except JobBusy: pass  # The active engine consumes the same cancellation marker.
-            send_message({"type": "cancel_ack", "jobId": job_id})
-            return True
         if action == "status":
             saved = read_state(job_id)
             active = False
             try:
                 with job_lock(job_id):
-                    saved = read_state(job_id)
-                    # Query never removes media or starts a downloader.
-                    if saved.get("engine") == "checkpoint-hls":
-                        saved = inspect_hls_state(job_id, saved)
-                    elif saved and saved.get("status") != "completed":
-                        path = Path(saved.get("outputPath") or "")
-                        can_verify = not (saved.get("unverifiedOutput") or saved.get("validationPending")
-                                          or legacy_decode_timeout(saved.get("error") or ""))
-                        successful_exit = saved.get("exitCode") == 0
-                        if can_verify and successful_exit and (path.is_file() or saved.get("status") not in ("failed", "incomplete")):
-                            try:
-                                _, probe = validate_final_output(job_id, path, saved.get("expectedDuration"),
-                                                                 saved.get("requireAudio"), saved.get("enforceDuration", False),
-                                                                 saved.get("expectedHeight", 0), saved.get("verifyDecode", False))
-                                saved = write_state(job_id, {**probe, "status": "completed", "message": "已校验最终 MP4。",
-                                                             "error": "", "details": ""})
-                            except Exception as error:
-                                saved = write_state(job_id, {"status": "incomplete", "message": str(error)})
+                    pass
             except JobBusy:
                 active = True
-            send_message({"type": "job_status", "jobId": job_id, "state": saved, "active": active})
+            summary = dict(saved)
+            summary.pop("downloadInputs", None)
+            if summary.get("postprocess"):
+                summary["postprocess"] = {k: v for k, v in summary["postprocess"].items()
+                                          if k not in ("inputs", "inputProbe", "inputTimelines")}
+            send_message({"type": "job_status", "jobId": job_id, "state": scrub_diagnostic(summary),
+                          "active": active, "buildId": BUILD_ID, "sourceHash": SOURCE_HASH})
             return True
         if action != "download":
             raise RuntimeError("Unknown native host action.")
+        if message.get("extensionBuildId") != BUILD_ID:
+            send_message({"type": "error", "event": "failed", "jobId": job_id, "errorCode": "BUILD_MISMATCH",
+                          "message": "插件与本地助手构建不一致，请完整升级并重启浏览器。",
+                          "error": "BUILD_MISMATCH", "buildId": BUILD_ID, "stage": "preflight"})
+            return True
         with job_lock(job_id):
-            control = state_path(job_id).with_suffix(".control.json")
-            if control.exists():
-                try: pending_control=json.loads(control.read_text())
-                except ValueError: pending_control={}
-                if pending_control.get("attemptId") and pending_control.get("attemptId")==message.get("attemptId"):
-                    send_message({"type":"cancelled","jobId":job_id,"attemptId":message.get("attemptId"),"canResume":False,"message":"此派发已被用户取消，未启动下载。"})
-                    return True
-                control.unlink()
             JOB_CONTEXT[job_id] = {"attemptId": message.get("attemptId") or str(time.time_ns())}
             write_state(job_id, {"currentAttemptId": JOB_CONTEXT[job_id]["attemptId"]})
             TERMINAL_JOB_TYPES.pop(job_id, None)
             return guarded_download(message)
     except JobBusy as error:
-        send_message({"type": "job_busy", "jobId": job_id, "message": str(error), "active": True})
+        send_message({"type": "incomplete", "jobId": job_id, "message": str(error), "active": True})
         return True
     except NativePipeClosed:
         return False
@@ -1519,9 +1459,6 @@ def handle_message(message):
 
 def main():
     global NATIVE_INPUT
-    for origin in sys.argv[1:]:
-        if origin.startswith("chrome-extension://") and origin != "chrome-extension://mabnjnddplpelefjgohbjcoajnimpgna/":
-            raise RuntimeError("Unexpected extension origin")
     setup_logging()
     def interrupted(_signum, _frame):
         raise NativePipeClosed("Native host stopped")
@@ -1535,10 +1472,15 @@ def main():
         bool(getattr(sys, "frozen", False)),
         os.getcwd(),
     )
+    if len(sys.argv) > 1 and sys.argv[1] in ("--cache-audit", "--cache-sweep"):
+        import cache_policy
+        print(json.dumps(cache_policy.sweep(sys.modules[__name__], sys.argv[1] == "--cache-sweep")))
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
         print(json.dumps({
             "ok": True,
             "version": HOST_VERSION,
+            "buildId": BUILD_ID, "sourceHash": SOURCE_HASH,
             "yt-dlp": tool_path("yt-dlp"),
             "ffmpeg": tool_path("ffmpeg"),
             "ffprobe": tool_path("ffprobe"),
@@ -1547,6 +1489,19 @@ def main():
             "logPath": str(LOG_PATH),
         }))
         LOGGER.info("host exit reason=self-test")
+        return
+    if len(sys.argv) > 2 and sys.argv[1] == "--cleanup-job":
+        with job_lock(sys.argv[2]):
+            print(json.dumps(cleanup_completed_job(sys.argv[2]), ensure_ascii=False))
+        return
+    if len(sys.argv) > 2 and sys.argv[1] == "--recover-job":
+        job_id = sys.argv[2]
+        # Explicit local-only CLI recovery never opens expired remote resources.
+        with job_lock(job_id):
+            JOB_CONTEXT[job_id] = {"attemptId": str(time.time_ns())}
+            write_state(job_id, {"currentAttemptId": JOB_CONTEXT[job_id]["attemptId"]})
+            TERMINAL_JOB_TYPES.pop(job_id, None)
+            run_download({"jobId": job_id, "_localOnly": True})
         return
     if len(sys.argv) > 1 and sys.argv[1] == "--recover-legacy-outputs":
         recover_legacy_outputs()
@@ -1567,199 +1522,6 @@ def main():
         LOGGER.info("host exit reason=fatal-framing-error")
     finally:
         NATIVE_INPUT = None
-
-
-def validate_native_message(message):
-    if not isinstance(message, dict): raise RuntimeError("Native message must be an object")
-    action = message.get("action")
-    if action not in ("ping", "status", "diagnostics", "download", "cancel", "open"):
-        raise RuntimeError("Unknown native action")
-    job_id = message.get("jobId")
-    if action != "ping" and (not isinstance(job_id,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:._-]{0,127}",job_id)):
-        raise RuntimeError("Invalid job ID")
-    if action == "download":
-        remote_url(message.get("url"))
-        for field in ("pageUrl","renditionUrl","renditionAudioUrl","renditionMasterUrl","masterUrl"):
-            if message.get(field): remote_url(message[field])
-        if not isinstance(message.get("settings",{}),dict) or not isinstance(message.get("headers",{}),dict):
-            raise RuntimeError("Invalid native download settings")
-        for container in ("headers","renditionMasterHeaders"):
-            headers=message.get(container) or {}
-            if not isinstance(headers,dict) or len(headers)>50:raise RuntimeError("Invalid request headers")
-            for key,value in headers.items():
-                if not isinstance(key,str) or not isinstance(value,str) or len(value)>16384 or re.search(r"[\r\n\x00]",key+value):
-                    raise RuntimeError("Invalid request header")
-        direct=message.get("directMedia") or {}
-        if not isinstance(direct,dict):raise RuntimeError("Invalid direct media")
-        for field in ("videoUrl","audioUrl"):
-            if direct.get(field):remote_url(direct[field])
-        for field in ("videoBackupUrls","audioBackupUrls"):
-            values=direct.get(field) or []
-            if not isinstance(values,list) or len(values)>30:raise RuntimeError("Invalid backup media")
-            for url in values:remote_url(url)
-        for key in ("expectedDuration","expectedHeight","selectedHeight"):
-            if key in message:
-                value=message[key]
-                if not isinstance(value,(int,float)) or not math.isfinite(value) or value<0 or value>604800:raise RuntimeError("Invalid media dimensions or duration")
-        for key in ("sourceTitle","pageTitle"):
-            if key in message and (not isinstance(message[key],str) or len(message[key])>2000): raise RuntimeError("Invalid title")
-
-
-def native_cancel_check(job_id):
-    control = state_path(job_id).with_suffix(".control.json")
-    if control.is_file() and not control.is_symlink():
-        try: saved=json.loads(control.read_text())
-        except ValueError: saved={}
-        if saved.get("cancel") and (not saved.get("attemptId") or saved.get("attemptId")==JOB_CONTEXT.get(job_id,{}).get("attemptId")): raise HlsCancelled(saved.get("keepData",True))
-    if os.name != "nt" and NATIVE_INPUT is not None:
-        try:
-            if select.select([NATIVE_INPUT],[],[],0)[0] and not NATIVE_INPUT.peek(1):raise HlsCancelled(True,True)
-        except (ValueError,OSError): raise HlsCancelled(True,True)
-
-
-def checkpoint_summary(root, verify=True):
-    try:
-        root=Path(root)
-        if root.is_symlink() or not root.is_dir(): return {"canResume":False}
-        path=root/"checkpoint.json"
-        if path.is_symlink() or path.stat().st_size>32*1024*1024:return {"canResume":False}
-        data=json.loads(path.read_text());entries=data.get("completed",{}).copy()
-        receipts=root/"receipts.jsonl"
-        if receipts.is_file() and not receipts.is_symlink():
-            for line in receipts.open():
-                try:
-                    receipt=json.loads(line);entries[receipt["key"]]=receipt["record"]
-                except (ValueError,KeyError,TypeError):continue
-        count=0;size=0
-        for key,record in entries.items():
-            if not re.fullmatch(r"\d+:\d+",key):continue
-            path=root/("segment-"+key.replace(":","-")+".bin")
-            if path.is_file() and not path.is_symlink() and path.stat().st_size==record.get("bytes"):
-                if not verify or sha_file(path)==record.get("sha256"):count+=1;size+=path.stat().st_size
-        return {"canResume":bool(count) and not data.get("resumeBlocked") and data.get("state")!="completed",
-                "fragmentsDone":count,"fragmentsTotal":sum(len(t["segments"]) for t in data.get("tracks",[])),
-                "downloadedBytes":size,"checkpointState":data.get("state"),"errorCode":data.get("lastError")}
-    except (OSError,ValueError,KeyError,TypeError):return {"canResume":False}
-
-
-def clear_inactive_data(job_id):
-    saved=read_state(job_id)
-    if saved.get("status")=="completed": return
-    work=Path(saved.get("workDir") or "")
-    token=hashlib.sha256(job_id.encode()).hexdigest()[:32]
-    if saved.get("engine")=="checkpoint-hls":
-        if work.name!=token or work.parent.name!=".darren-video-helper" or work.is_symlink(): return
-        safe_directory(work)
-        path=work/"checkpoint.json"
-        if path.is_symlink() or not path.is_file(): return
-        data=json.loads(path.read_text())
-        if data.get("jobId")!=job_id: return
-        for item in work.iterdir():
-            if item.name!="checkpoint.json" and item.is_file() and not item.is_symlink(): item.unlink()
-        data.update(completed={},assets={},muxReady=False,state="cancelled",canResume=False)
-        atomic_json(path,data)
-    elif saved.get("engine")=="legacy-isolated":
-        if work.parent.name!=token or work.parent.parent.name!=".darren-video-helper" or not re.fullmatch(r"legacy-[0-9a-f]{32}",work.name): return
-        safe_directory(work);shutil.rmtree(work)
-    write_state(job_id,{"status":"cancelled","canResume":False,"fragmentsDone":0,"downloadedBytes":0,"message":"本任务恢复数据已清理。"})
-
-
-def inspect_hls_state(job_id, saved):
-    if saved.get("status") == "completed": return saved
-    summary=checkpoint_summary(saved.get("workDir") or "",verify=True)
-    if saved.get("errorCode") in ("IDENTITY_CHANGED","CONTENT_CHANGED","PLAYLIST_CHANGED","CHECKPOINT_INVALID"):
-        summary["canResume"]=False
-    status=saved.get("status")
-    if status in ("downloading","recovering","verifying","merging","resuming","diagnosing"):
-        status="attention" if summary.get("canResume") else "incomplete"
-    return write_state(job_id,{**summary,"status":status or "incomplete","phase":status,
-        "message":saved.get("message") if saved.get("status") in ("failed","attention","completed","cancelled") else
-            ("连接已中断，已找到可验证分片；可验证后续传。" if summary.get("canResume") else "连接已中断，没有可验证的续传数据；可重试。")})
-
-
-def publish_legacy_output(job_id, candidate, probe):
-    context=JOB_CONTEXT[job_id];root=safe_directory(context["publishRoot"])
-    candidate=Path(candidate)
-    work=Path(context["workDir"])
-    if work not in candidate.parents or candidate.is_symlink(): raise OutputValidationError("Unexpected output location")
-    title=safe_title(context.get("sourceTitle"));digest=sha_file(candidate)
-    for n in range(1,10000):
-        final=root/(title+(f" ({n})" if n>1 else "")+".mp4")
-        write_state(job_id,{"publishingPath":str(final),"candidateSha256":digest})
-        try:os.link(candidate,final)
-        except FileExistsError:continue
-        candidate.unlink()
-        shutil.rmtree(work)
-        write_state(job_id,{"outputPath":str(final),"canResume":False,"integrityVerified":True})
-        context.pop("publishRoot",None)
-        return final
-    raise OutputValidationError("Too many filename conflicts")
-
-
-def run_download(message):
-    job_id=message['jobId'];settings=message.get('settings') or {}
-    configured=str(settings.get('outputDir') or DEFAULT_OUTPUT_DIR)
-    if '..' in Path(configured).parts or not Path(configured).expanduser().is_absolute(): raise RuntimeError('输出目录必须为绝对路径，且不能包含 ..')
-    output=safe_directory(Path(configured).expanduser())
-    if message.get('kind') in ('hls_master','hls_media'):
-        work=output/'.darren-video-helper'/hashlib.sha256(job_id.encode()).hexdigest()[:32]
-        prior=read_state(job_id)
-        if prior.get('outputPath') and prior.get('engine')!='checkpoint-hls' and not (work/'checkpoint.json').is_file() and prior.get('status')!='completed':
-            text='旧版任务没有可验证的分片检查点，不能承诺续传。旧文件已保留；请重新检测并从资源卡片创建新任务。'
-            write_state(job_id,{'status':'attention','canResume':False,'errorCode':'LEGACY_CHECKPOINT_MISSING','message':text})
-            emit_event({'type':'attention','jobId':job_id,'message':text,'error':text,'canResume':False,'errorCode':'LEGACY_CHECKPOINT_MISSING'})
-            return
-        write_state(job_id,{'engine':'checkpoint-hls','workDir':str(work),'status':'diagnosing','phase':'diagnosing','canResume':False})
-        emit_event({'type':'download_started','jobId':job_id,'message':'正在检查 HLS 清单与本地检查点…','canResume':False})
-        def notify(**fields):
-            stage=fields.pop('stage');text=fields.pop('message')
-            if stage in ('attention','failed'): return
-            with job_log(job_id) as record:
-                record('hls_progress',stage=stage,fragmentsDone=fields.get('fragmentsDone'),fragmentsTotal=fields.get('fragmentsTotal'),
-                       downloadedBytes=fields.get('downloadedBytes'),httpStatus=fields.get('httpStatus'))
-            status=stage if stage in ('downloading','recovering','diagnosing','resuming','verifying','attention','failed') else 'merging' if stage=='merging' else 'downloading'
-            write_state(job_id,{'status':status,'phase':stage,'message':text,**fields})
-            emit_event({'type':'progress','jobId':job_id,'stage':stage,'message':text,**fields})
-        engine=None
-        try:
-            engine=HlsEngine(message,output,tool_path,notify,lambda:native_cancel_check(job_id))
-            path,probe=engine.execute()
-            write_state(job_id,{'exitCode':0,'integrityVerified':True,'canResume':False,'phase':'completed'})
-            complete(job_id,path,probe)
-        except HlsCancelled as error:
-            summary=checkpoint_summary(work)
-            state='incomplete' if error.disconnected else 'cancelled'
-            write_state(job_id,{'status':state,'phase':state,'message':str(error),**summary})
-            if not error.disconnected:emit_event({'type':'cancelled','jobId':job_id,'message':str(error),**summary})
-            return
-        except HlsError as error:
-            summary=checkpoint_summary(work)
-            summary.update(errorCode=error.code,httpStatus=error.status)
-            if error.code in ('IDENTITY_CHANGED','CONTENT_CHANGED','PLAYLIST_CHANGED','CHECKPOINT_INVALID'):summary['canResume']=False
-            status='attention' if error.refresh else 'failed'
-            write_state(job_id,{'status':status,'phase':status,'error':str(error),'message':str(error),'exitCode':None,**summary})
-            if error.refresh and not message.get('refreshAttempt'):
-                send_message({'type':'refresh_required','jobId':job_id,'attemptId':JOB_CONTEXT[job_id]['attemptId'],
-                    'status':error.status,'message':str(error),'details':str(error),'errorCode':error.code,**summary})
-            else:
-                emit_event({'type':'attention' if error.refresh else 'failed','jobId':job_id,'message':str(error),
-                    'error':str(error),'errorCode':error.code,**summary})
-                TERMINAL_JOB_TYPES[job_id]='failed'
-        return
-    # Existing page/DASH/MP4 pipeline remains, isolated from final user-visible output.
-    saved=read_state(job_id)
-    if saved.get('status')=='completed' and saved.get('outputPath') and saved.get('candidateSha256'):
-        path=Path(saved['outputPath'])
-        if path.parent==output and path.is_file() and not path.is_symlink() and sha_file(path)==saved['candidateSha256']:
-            _,probe=validate_final_output(job_id,path,verify_decode=True);complete(job_id,path,probe);return
-        raise OutputValidationError('已完成文件已移除或改变，未自动覆盖。')
-    work=safe_directory(output/'.darren-video-helper'/hashlib.sha256(job_id.encode()).hexdigest()[:32]/('legacy-'+uuid.uuid4().hex))
-    JOB_CONTEXT[job_id].update(publishRoot=str(output),workDir=str(work),sourceTitle=message.get('sourceTitle') or message.get('pageTitle'))
-    # Legacy extraction cannot prove fragment identity across URL refresh; retry in a new attempt directory.
-    write_state(job_id,{'outputPath':'','engine':'legacy-isolated','workDir':str(work),'canResume':False})
-    isolated={**message,'settings':{**settings,'outputDir':str(work)},'enforceDuration':bool(message.get('expectedDuration'))}
-    legacy_download(isolated)
-
 
 
 if __name__ == "__main__":

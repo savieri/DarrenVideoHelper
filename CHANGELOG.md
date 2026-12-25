@@ -1,46 +1,27 @@
-# Changelog
+# v1.2.4 — Automatic cache maintenance
 
-## 1.2.1-beta.18 — 2026-11-20
+Verified output cleanup, hourly sweeps, a 72-hour retry window for new failed jobs, and disk-space admission checks. See README for exclusions.
 
-- Fix worker registration failure caused by the removed commands Manifest declaration and stale unconditional listener; make API mocks match the real Manifest.
-- Save durable jobs before session credentials; bound and coalesce detection caches, migrate legacy jobs safely, compact saved diagnostic tails and preserve unrelated settings.
-- Handle opaque file-document postMessage targets without weakening website CSP.
-- Document unsigned/unnotarized installer handling and actual acceptance-test limits.
-- Pass 113 regressions (60 JavaScript + 53 Python) and rerun real Native protocol recovery checks. Keep the beta.17 HLS engine and prerelease status.
+# v1.2.3 — TS boundary recovery
 
-## 1.2.1-beta.17 — 2026-11-20
+- 修复 v1.2.2 将 MPEG-TS 边界连续计数异常一律当作内容损坏而中止的问题。
+- 新增受限连续计数规范化：不改原文件、不删除包、不忽略解码错误；严格验证输入/输出、逐流包数/帧数及压缩媒体哈希。
+- 增加内部时间线缺口检查，防止“缺整帧但仍可解码”被误报完成。
+- 统一扩展、Host和运行库构建号 darren-v1.2.3-ts-recovery.1；缓存直接恢复，不必重新下载完整任务。
+- 自制TS边界与真实丢包/损坏对照测试及本轮实际验证见 VALIDATION.md。
 
-- Add checkpointed VOD HLS transfer with per-fragment SHA-256 receipts, finite HTTP recovery, persistent Retry-After and conservative manifest/content validation before reuse.
-- Preserve valid partial data on authorization/network failure; stop claiming legacy tasks without checkpoints are resumable.
-- Support tested TS, fMP4/MAP, byte ranges, authorized AES-128 and default separate audio; reject unsupported live/delta/DRM and invalid media.
-- Isolate job/attempt workspaces, atomically publish verified MP4s, preserve merge inputs, and provide scoped cancellation/data cleanup.
-- Serialize enqueue and guard native dispatch, reconcile persisted state, and distinguish Recovering / Requires attention / Verifying from Completed.
-- Use short safe filenames with collision counts, readable dark UI status labels, redacted diagnostics and real output/control actions.
-- Install hash-pinned yt-dlp 2026.10.26 in a private runtime; require Python 3.11+ and external FFmpeg/ffprobe.
-- Make local Chrome cookie-database extraction opt-in for new installs; exclude unrelated request cookies from the context cache.
-- Add 100 regressions, real Native protocol/crash recovery runs and 2482-segment / 2.2 GiB generated-video stress; keep public prerelease status because original-site and live extension acceptance remain unverified.
+# v1.2.2 — Download Reliability Overhaul
 
+基于上传 beta.15(4) 继续修改，未发布 GitHub Release。
 
-## 1.2.1-beta.16 — 2026-11-20
-
-Based on the supplied beta.15 source, imported as a separate commit with SHA-256 provenance.
-
-- Add a Chrome standalone ZIP with manifest.json at its root and no nativeMessaging permission.
-- Add Chrome Downloads API transfers for exact MP4/WebM selections: detected filenames,
-  progress, persistent IDs, completion/interruption reconciliation, cancellation, and restart guards.
-- Reject stale player/session selections; retain network/DOM/iframe capture, HLS renditions,
-  main-video ranking, SPA recovery and popup rendering from beta.15.
-- Keep HLS/DASH/site extraction on the existing macOS native pipeline; show Full requirements.
-  Full retains an Options switch for native direct-file downloads with captured headers or MP4 conversion.
-- Replace nonportable FFmpeg redistribution with explicit external runtime requirements and
-  an installer that checks dependencies and the derived extension ID before registration.
-- Fix resource inventory controls and group headings being hidden behind the glass backdrop.
-- Strengthen exported diagnostic redaction, remove the extension reload keyboard shortcut,
-  and add bilingual setup, limitations, runtime audit, repeatable package builds and regression checks.
-- Preserve MIT license and existing Git history. This remains a prerelease: live extension
-  loading and fresh-machine/multi-site acceptance are still manual checks in VALIDATION.md.
-
----
+- 将完整下载回执与输入预检、合并、验证、原子发布分开；失败保留有效缓存并从本地阶段恢复。
+- 所有分片传输遇缺片必须失败。HLS 变体支持自带音轨及独立音轨，修复无独立音频 URL 时异常。
+- 保留真实命令、每阶段退出码、stderr、异常栈、磁盘信息、构建标识，统一脱敏。
+- 全量验证媒体流、实际包时间线、时长及解码帧；不通过丢弃损坏数据冒充成功。
+- 自包含 Apple Silicon 运行库，默认禁止静默使用外部工具；构建握手拒绝混用。
+- 版本化安装、自检失败回滚、旧注册检查，保留旧任务与缓存。
+- 旧完整普通 MPEG-TS 检查点按哈希迁移；不支持的缓存保留并明确报错。
+- 安装与验证范围见 README-FIRST.md、VALIDATION.md；历史记录如下。
 
 ## 1.2.1-beta.15
 

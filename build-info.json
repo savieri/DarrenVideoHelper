@@ -1,0 +1,31 @@
+{
+  "version": "1.2.4",
+  "buildId": "darren-v1.2.4-cache.1",
+  "architecture": "arm64",
+  "minimumMacOS": "26.0",
+  "baseArchiveSha256": "07c188358e0a025234ade47fd8ba6e24813817fe2b07cd573b3dd9b583a7c247",
+  "applicationFiles": {
+    "extension/background.js": "5e1c4d3e001bdc3b5a7a99a8797dcfcbcefa817d7a42cdfe2e439ce9ea7e1277",
+    "extension/content.js": "76032c8ad3a4ccd56902d5ec7baede870aac9753867a60ba5d9db43a8bcc9903",
+    "extension/icons/icon128.png": "079ad0c6fa35cd12a74e87f5543abd4291779c99374a6a751a7f1addd2431a68",
+    "extension/icons/icon16.png": "6c4c90e2ea2f049db8ed6b4c92bda034099143e75cd9bdc9d57088830ba6f6c2",
+    "extension/icons/icon32.png": "85a14673677ef202563efa6ea6f59d29c33b6b0129955eb1b8c5fcf298ca12da",
+    "extension/icons/icon48.png": "2aea3366b749e62ca2733231507266785fae12e8dfaeac5f27a2e7da66cd7cf4",
+    "extension/manifest.json": "8764cea1c7126b059f1fcbbfa315d70d5f58665b8059e1a039019881fef5caab",
+    "extension/media-bridge.js": "855f1c063965c924aebde692f0fb0d06e2683b2d0e216cf08aac01a5a3e4aab4",
+    "extension/media-observer.js": "63371b01006deca7ef35b2b1bec961e977663bf41c35cf126bf8c41528fdbd1f",
+    "extension/options.css": "a9014e41ad08e0eaa6e490087dea4887608398a69543f4c00ed52f829f03b2c4",
+    "extension/options.html": "99269a3519df2e324a57f31f3113bfaccd4b59a656b3dd3ffc1c2f520042197b",
+    "extension/options.js": "deb75ae12664a5a85c91faab6fd13f67de58749288e67b030c7b358b681f281e",
+    "extension/page-navigation.js": "10a0e9d7984d95a51b3ed787db728acded252d56ffeb8abfa0b03c8ab607807a",
+    "extension/popup.html": "c0dcc40aa5cacb4404e1c2ff5eb4b7b7f3cfc72edcc6b05fc74ebcead7f1fc8c",
+    "extension/popup.js": "7bd9309455bca7a58c1b8b6e1107392b8a5d571e79a5d416f9e026a517094398",
+    "extension/style.css": "6d09889a6a03c4813d413122cb83b620b52689d17edf3aa4c4809bb5c4e946c2",
+    "native/cache_policy.py": "8d37705a9f46340895bce8be422693478e92a86612db26ea8bdd0fe5441e084b",
+    "native/download_worker.py": "1050d8c2cf9fb6729550275b8621c354d8d2f5838c7cd12e14cc26aed55943e0",
+    "native/host.py": "6826bdbfae1ef4a78233cec2486eff386033ea68846ae0e79de55a7d08282db3",
+    "native/legacy_cache.py": "8aa8af850aa2b002f7fc0711cbc6a3969807543aa0947ddd34c1cdbb229cea73",
+    "native/reliability.py": "8b86b88c48e75a1ae9a7439ec864b71e27c2dfdd154d029571dc3b970c05ffad",
+    "native/ts_recovery.py": "7f998306f3b31ceebb177167abbf4593207f1898db9c47aca1d57a7193054da7"
+  }
+}

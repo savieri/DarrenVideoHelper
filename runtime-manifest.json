@@ -1,0 +1,595 @@
+{
+  "buildId": "darren-v1.2.4-cache.1",
+  "architecture": "arm64",
+  "system": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+  "versions": {
+    "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "ffprobe version 9.0.2 Copyright (c) 2007-2026 the FFmpeg developers",
+    "yt-dlp": "2026.07.04",
+    "python": "Python 3.14.6"
+  },
+  "files": {
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA512.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA512.abi3.so",
+      "sha256": "10bf3d3228344bea316ffaeed3d90bd4364f2b0613f720f05bda45429c5b2501"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_hashlib.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_hashlib.cpython-314-darwin.so",
+      "sha256": "113107589b47928d87c437b13f760d57c53022f5438a89db132facaf06a0e051"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_interpreters.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_interpreters.cpython-314-darwin.so",
+      "sha256": "f8ddb0d68108afe28adae3504c59aaa330c2a3a39d91eec2ce8e9b274cbd2000"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Util/_strxor.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Util/_strxor.abi3.so",
+      "sha256": "58b70f738fd2161147326fcbe7eae2d6b42feef44cd91fa8c7b2904a74092e4d"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ecb.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ecb.abi3.so",
+      "sha256": "70eb8a2f6302b4edf0d9d8ea5692f76f20a551fa4badec489b14179995aff7b0"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/resource.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/resource.cpython-314-darwin.so",
+      "sha256": "4eddaae46cb434e3edb663d8111b0c942e219ffcb59e0e0f7113c987057cc273"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_queue.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_queue.cpython-314-darwin.so",
+      "sha256": "377d264ed8030d0f1c1bd3116a8939f2bbb7c6eb95cbe3e2209daf7acda1275c"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_curve448.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_curve448.abi3.so",
+      "sha256": "8ff42996478ceb0aebfed33eea4e79654e992a005ba68088fe47633d6703d6d9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/math.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/math.cpython-314-darwin.so",
+      "sha256": "10d3979a102ac49e4f327bc22f3c3fdfd0103ed313e4ac82909cd9648364b624"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ocb.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ocb.abi3.so",
+      "sha256": "175c9ef8ec5e8a87c4f9e3a708ff0416786f081596aa8c0a6e2954088a317747"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_bisect.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_bisect.cpython-314-darwin.so",
+      "sha256": "cb2ffb7e1393e1447b6bb90bb6cb5a9ae21bca6c427bbbcf91e488b3d2a79861"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testmultiphase.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testmultiphase.cpython-314-darwin.so",
+      "sha256": "b3793a227d9df08caaed8add0de821026534aea84eaf10e4a11b59152d8ebc62"
+    },
+    "native/bin/ffprobe": {
+      "source": "package/native/bin/ffprobe",
+      "sha256": "9b1a27e91797acf91a75e4e8397a8aeed13646ceb352924c2cbcd0492cff62a6"
+    },
+    "native/bin/ffmpeg": {
+      "source": "package/native/bin/ffmpeg",
+      "sha256": "2b4e63ff3329843ee9bb147f999ef9d378c86d68c8c49c20499680ed1f92d9b1"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Util/_cpuid_c.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Util/_cpuid_c.abi3.so",
+      "sha256": "b54c5c3d494834cdff82efb6214d6ebf81a7d56f4a9c68c9c341e9e2ec9203b6"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testclinic_limited.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testclinic_limited.cpython-314-darwin.so",
+      "sha256": "44f8b8d6b3c6da3329f07dcb5d90fcf9c40207972dcf0dc57e2aef57ae2e833f"
+    },
+    "native/runtime/lib/libavformat.63.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libavformat.63.1.102.dylib",
+      "sha256": "e5f3f70315b964d95748a68567338c288168da778e0603743611ab2150d57933"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_scproxy.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_scproxy.cpython-314-darwin.so",
+      "sha256": "0ff03b892995b75b90a1616036c3ddbba989e97633919149caa008d5e9e11702"
+    },
+    "native/runtime/lib/libmpg123.0.dylib": {
+      "source": "/opt/homebrew/Cellar/mpg123/1.33.7/lib/libmpg123.0.dylib",
+      "sha256": "f4da649873b1b1bffa964e4a4b92dcd3b8e3716845c476f517c2ddaae666780e"
+    },
+    "native/runtime/lib/libcrypto.3.dylib": {
+      "source": "/opt/homebrew/Cellar/openssl@3/3.6.5/lib/libcrypto.3.dylib",
+      "sha256": "d6eb2cc6d4773c74e021a0a5fa2c0d6667bfecc0b1e65411b179690fc3cb6744"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA256.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA256.abi3.so",
+      "sha256": "a8c9343521d3bcaaf8ba1d4c57a185c6b0f854562fc5f693ee49f22e7c4b770d"
+    },
+    "native/runtime/lib/libavdevice.63.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libavdevice.63.1.102.dylib",
+      "sha256": "035b6351c048609de200e81a9e81103551b827430d3e28e1a5ea03d04ca0dd0f"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_ARC4.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_ARC4.abi3.so",
+      "sha256": "77c4ea403df7cd27b50874ead98c160c9060f1adf552dd7e36dea96a1861b013"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_blowfish.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_blowfish.abi3.so",
+      "sha256": "cbcb348b63b5c271dac9c8603e57df17ef0e07810ca1d9a6f1de986736af00a1"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_curve25519.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_curve25519.abi3.so",
+      "sha256": "28225a5d2f246b460a83cdaa78c6c2e0afa21a0bcbfc1837163ae9607f6ee2c4"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_poly1305.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_poly1305.abi3.so",
+      "sha256": "c22c8f9c9c4b6dfbeb199eb7f8e04fbd1c64089346abb579531378663a86ecf1"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testinternalcapi.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testinternalcapi.cpython-314-darwin.so",
+      "sha256": "cda93d7fc0fb4d2e261a7c61ab609748deb06ae5de1532d0b0bbf0c01dd02f41"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testclinic.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testclinic.cpython-314-darwin.so",
+      "sha256": "a94af5493e0cb99c1189d59781529ad259b7e6c5f33cc4322f74a9f72d1869a6"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cast.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cast.abi3.so",
+      "sha256": "145ba8686a9892e9fe697745bb10b5ba83dad3f2d258788b227261dd6fe90d1c"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_sha2.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_sha2.cpython-314-darwin.so",
+      "sha256": "bd58d31fd0d2a119099117819e2e0cd506102d672de5cf14a321cdfb0eef92bb"
+    },
+    "native/runtime/lib/libswresample.7.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libswresample.7.1.102.dylib",
+      "sha256": "7b1cfdb85762c5eae1289f137345617d83d1dfc37b97de3298772047583dfd3e"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_dbm.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_dbm.cpython-314-darwin.so",
+      "sha256": "5f6104e336e43a4416f4985eb24c0f3fa74c688f0a090de49096ee6bad4dbf18"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_hmac.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_hmac.cpython-314-darwin.so",
+      "sha256": "fb60e300e4a494336d1f099a2f0a9e5cdc482a44bfcabec08003a081a6cabfa3"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_posixshmem.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_posixshmem.cpython-314-darwin.so",
+      "sha256": "38f15710b22a4b06438d3c44a9ce11b8f4271b9f94a811a0b862044cda85958a"
+    },
+    "native/runtime/lib/libdav1d.7.dylib": {
+      "source": "/opt/homebrew/Cellar/dav1d/1.5.4/lib/libdav1d.7.dylib",
+      "sha256": "306044e1717a253be928fb387e6ca210ab30999f15e6f1d676014a2b87212859"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/select.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/select.cpython-314-darwin.so",
+      "sha256": "cd9a939ee6dcc6664f228db7c9f0f3d620680aee4b15dfc663b6c99c5e7dd6d9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_random.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_random.cpython-314-darwin.so",
+      "sha256": "d17e9453cb335e354ef756d1d8f25e39e4927d1b314a9ad3e149209f4fdb2f87"
+    },
+    "native/runtime/lib/libsqlite3.3.54.1.dylib": {
+      "source": "/opt/homebrew/Cellar/sqlite/3.54.1/lib/libsqlite3.3.54.1.dylib",
+      "sha256": "fb84d456d9b637c2357a6afbf7a573de984c0d15bd6c852c34c376e2bffb0916"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_des3.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_des3.abi3.so",
+      "sha256": "0691f171d973ea30a6c1f82145a953a9af65d3abec17947292212bec84c112f3"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_zstd.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_zstd.cpython-314-darwin.so",
+      "sha256": "1633ad2e153662f4839b04ba22c8f3a553cdfee4a67bb2f66a4e4dde7cced2f9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_tw.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_tw.cpython-314-darwin.so",
+      "sha256": "49a0136197fbdd8b06d874ab321b53c666ebb957056528d86b5813cd062c539f"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/cmath.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/cmath.cpython-314-darwin.so",
+      "sha256": "d09685a9e5e91059153bf1b2381dc80273c9fe118fe06e6e00c1ce8db39f71ef"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_decimal.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_decimal.cpython-314-darwin.so",
+      "sha256": "d1acf0ff48667268ff5465af749b69e67df511de35ca054529940c05705dc5e7"
+    },
+    "native/runtime/lib/liblzma.5.dylib": {
+      "source": "/opt/homebrew/Cellar/xz/5.8.4/lib/liblzma.5.dylib",
+      "sha256": "c7b4e1d5e59ea5a8a47f2b0520c27652f2bc66fc9207664644ccc1a81c383b23"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_xxtestfuzz.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_xxtestfuzz.cpython-314-darwin.so",
+      "sha256": "d79b65d32841e7f87dc505ef6b8c745b92325b1a7ff99f84c3ba1a8e863775da"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA224.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA224.abi3.so",
+      "sha256": "ab52c3533a3b9330bff66b9a07ae41f9cc03aac1e657e806204cc0743243561c"
+    },
+    "native/runtime/lib/libzstd.1.5.7.dylib": {
+      "source": "/opt/homebrew/Cellar/zstd/1.5.7_1/lib/libzstd.1.5.7.dylib",
+      "sha256": "7071cada5758131b3dffeff870794afef328a2bf706c686cedd213ae9deea36d"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ctr.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ctr.abi3.so",
+      "sha256": "ad45497eaf2963be37c62f365fd8996a2ddaa0d243d8d1ed098e81db5c6199ba"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD4.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD4.abi3.so",
+      "sha256": "5bf3de664834f2c1d862f6cf4deeb4e1b20e0ec304d3c5c95227a01a14a224ec"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_heapq.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_heapq.cpython-314-darwin.so",
+      "sha256": "ea53e83b8af2e1a1b6faa40578849d277a016213fd70bedd2f73efabf6a9993a"
+    },
+    "native/runtime/lib/libssl.3.dylib": {
+      "source": "/opt/homebrew/Cellar/openssl@3/3.6.5/lib/libssl.3.dylib",
+      "sha256": "a1966257d5b80135ead50a7b4f3ebe15832896271cea13b13a50e3e6e5d5d473"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_csv.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_csv.cpython-314-darwin.so",
+      "sha256": "6ea0479dee4695047147d29ef42aed76c739aa2d19cd1017bb7d42004715d373"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_curses_panel.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_curses_panel.cpython-314-darwin.so",
+      "sha256": "513b4094775bebcd3c18379983e5d0fa83922278522c3b303004dc9b8f7793bc"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ofb.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_ofb.abi3.so",
+      "sha256": "03a62a5425ec594df45da2cee4781179c4cce6b49cc7d4905c4ad3f95ff04d77"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_bz2.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_bz2.cpython-314-darwin.so",
+      "sha256": "50077ad59aa49f19b8afa98277a293f222f1bd6a9623d1bd2c7302abf1123f5d"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testcapi.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testcapi.cpython-314-darwin.so",
+      "sha256": "38f30780e0e92e5d7054b5030a5d276f77492fedcd62fb3f21d498375c8f9061"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testlimitedcapi.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testlimitedcapi.cpython-314-darwin.so",
+      "sha256": "b6ce8b195c875602e1f83adea9b805abd46a83a9284b7fd1dd661a69cf30734c"
+    },
+    "native/runtime/lib/libavcodec.63.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libavcodec.63.1.102.dylib",
+      "sha256": "354c693deb8091fd78e390b09870848022e03ba1cb92bdfa7178882e6ff5ab16"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_iso2022.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_iso2022.cpython-314-darwin.so",
+      "sha256": "81586494b8cc92c7e1b6e0d7b75fbf15f20f99c387ebeaba59c67a7db107fef2"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_socket.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_socket.cpython-314-darwin.so",
+      "sha256": "05af2d468413731d01785eb572d710c3141ba7e53fa3f97f5b680a1da3fc5b1a"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testbuffer.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testbuffer.cpython-314-darwin.so",
+      "sha256": "7912d2cbe2937589c4988b69c9ca46e4106425909d74a3035eb4de50cdf39ad0"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_RIPEMD160.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_RIPEMD160.abi3.so",
+      "sha256": "2f1fffd2e2727686b2ee7e8bf7f350f5c612ba050452b7d85678ed5eb4adfd86"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_asyncio.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_asyncio.cpython-314-darwin.so",
+      "sha256": "2fd4b95766a5fd52f8aeb44242f12c9240301fea40eb20ec50c356cbfed7dd53"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA384.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA384.abi3.so",
+      "sha256": "91f14aaccf05b78f003c7d7b21edc9d00877ed377dbbfc280349b93522e6513f"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_interpqueues.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_interpqueues.cpython-314-darwin.so",
+      "sha256": "452c40131929620fd4b155688c9d1c3da1a3e2aa8fdc4950a7ea4cfff1066ae0"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_blake2.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_blake2.cpython-314-darwin.so",
+      "sha256": "a6ed99b80b962a34c61a25cb35f911f7e2801f0bc8c7534ed9722f8181a60fc7"
+    },
+    "native/runtime/lib/libSvtAv1Enc.4.2.0.dylib": {
+      "source": "/opt/homebrew/Cellar/svt-av1/4.2.0/lib/libSvtAv1Enc.4.2.0.dylib",
+      "sha256": "301abed0622f352057012245cfd7feb9fe2bea89e1c89992378d644eff39935a"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_multiprocessing.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_multiprocessing.cpython-314-darwin.so",
+      "sha256": "371b62f71a915d8fd70dfc697ccc63d7f5c45222626512b904192b2c0e23018c"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ed448.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ed448.abi3.so",
+      "sha256": "c6bf540106395ac0bbc2c85c2e2329d41acd584c2662e29f4af180a1ec0e63f8"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/fcntl.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/fcntl.cpython-314-darwin.so",
+      "sha256": "bd810f8188bd97a90b1c395cf71db81016127ae70da204d1a22d6cb070d921e4"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_des.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_des.abi3.so",
+      "sha256": "4613726f3605b8da827a83e88644658f45d8736909c4ba4280d512b92f0934f8"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_zoneinfo.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_zoneinfo.cpython-314-darwin.so",
+      "sha256": "0bd25d140b50b184f3b50bb20527d73d82bd4e88aa8ff9ca90452df18920733f"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_posixsubprocess.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_posixsubprocess.cpython-314-darwin.so",
+      "sha256": "31accaddf4b5a938216be3b6386b9254364f34ed205ed7f8fe2edd36eb0e93f2"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_cn.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_cn.cpython-314-darwin.so",
+      "sha256": "b10839967462b77f044b045d87297001365dd2c69491bea6cc4694226a7daf9a"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/readline.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/readline.cpython-314-darwin.so",
+      "sha256": "e02b923ead7cea3db6f93309a1b93cb3983519b6be81d4c24bf295564e026615"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_ghash_portable.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_ghash_portable.abi3.so",
+      "sha256": "dfceaea7584ad0e9cd2adcdbaeea44eab90c5489ef4401cf66ff6ed4ebdd1132"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_json.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_json.cpython-314-darwin.so",
+      "sha256": "b197f5b422d0be57e837da96cc3ed27273dd2da0c2a75e65afb885544dedd6a5"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_ctypes.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_ctypes.cpython-314-darwin.so",
+      "sha256": "7867b80d779faa2ed7e351a1cd908f8689198fd64d54b6cc8dc2b982cc2aad47"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testimportmultiple.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testimportmultiple.cpython-314-darwin.so",
+      "sha256": "2f33e0df7b9e3f6ab7131b8db3f3b1198ce4d1c224f76a7de9c356ba31c0feb9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_interpchannels.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_interpchannels.cpython-314-darwin.so",
+      "sha256": "965ba3c9ade42f8f4654ce75db408d479161f9dd3f25b2d7e7d1d5d68d8048e5"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_arc2.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_arc2.abi3.so",
+      "sha256": "1e3cbe674075683b6488e88028420a22408f43c2f2610e08ea9604e030852a84"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cfb.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cfb.abi3.so",
+      "sha256": "d8c18b150d91e12e41de4f63bbd1e7b77be0bfbbed1e74f0f3bffbeef2e13a53"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/pyexpat.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/pyexpat.cpython-314-darwin.so",
+      "sha256": "afe2f3c4e53e8df0d018093116ce4c028e9a15bcb54e62eb70c6fcce5556fa94"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ed25519.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ed25519.abi3.so",
+      "sha256": "a087e34d0f6d71dce05161cb312b23cad2b73a211b07fe60c5e2555776af80f6"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Math/_modexp.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Math/_modexp.abi3.so",
+      "sha256": "4bb1625a87686fd9237fd7bd875d07a1c4ede217b58f303c51c3765e52b2fe16"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/grp.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/grp.cpython-314-darwin.so",
+      "sha256": "791eb1edbe6650287738b14c1694502bc1ca245f7e19ebccb6fd1213c91d5592"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_ctypes_test.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_ctypes_test.cpython-314-darwin.so",
+      "sha256": "659e5d961f52ad80e3a888e729d0823d3a1bb8ece591396bbed3a9ba52780d19"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/xxlimited_35.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/xxlimited_35.cpython-314-darwin.so",
+      "sha256": "23b14fd9d1d3a2be779407ce37f25f90aba9d46676f007cbb665879a2000f665"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_struct.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_struct.cpython-314-darwin.so",
+      "sha256": "04bee1c7a236fcb6c5033db0d54e923b7a728233f0805b4158650f31f092e4d5"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Protocol/_scrypt.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Protocol/_scrypt.abi3.so",
+      "sha256": "52b4789ba3a95d7e98c3b311d5bd6becf7e8c7264adcba17ef3e93058b76defd"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_pkcs1_decode.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_pkcs1_decode.abi3.so",
+      "sha256": "3e72a7fd90020445e5b53eaee05293a7dceb28dc9c03d682727ba623256e2b8a"
+    },
+    "native/runtime/python/Python": {
+      "source": "/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/Python",
+      "sha256": "08df9c43670877008eac8524765f55c2b8d10bfc2fed387d9bdf8f72fa8a15b5"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_BLAKE2s.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_BLAKE2s.abi3.so",
+      "sha256": "3a62d822317947282b40dc8c47c5b7132d777dcf4be55817eec27478990f75b2"
+    },
+    "native/runtime/lib/libswscale.10.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libswscale.10.1.102.dylib",
+      "sha256": "bf12f67237fb80dc03256c162a363cbad6e7ced4384a590a1a25ee7892e59835"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_uuid.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_uuid.cpython-314-darwin.so",
+      "sha256": "885dd18407e93be777c8288f46814646a273643c3b42a2df8538082d57527227"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_curses.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_curses.cpython-314-darwin.so",
+      "sha256": "61d0e8fb77b464e0a8d83a1e0467c0804ff7c847304deaf0f85cd3117b4fab55"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD5.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD5.abi3.so",
+      "sha256": "e09d38b70d79ffbe74de579235281dc18e91ef3f988407a2030664b92da4fde6"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA1.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_SHA1.abi3.so",
+      "sha256": "3c5dc93d20eb39fa5bed182d737170586b9e1930214ffc7a97881307e82386bf"
+    },
+    "native/runtime/lib/libmpdec.4.0.1.dylib": {
+      "source": "/opt/homebrew/Cellar/mpdecimal/4.0.1/lib/libmpdec.4.0.1.dylib",
+      "sha256": "53652b33146977d61498dcadd755a7ef9fcbd853c77cec8db4702343b6c5e202"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_kr.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_kr.cpython-314-darwin.so",
+      "sha256": "e3eab64c05a07333af7dff6a949c7c86a12a9f9afdb8789ef410a1d4d5a1f606"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_md5.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_md5.cpython-314-darwin.so",
+      "sha256": "8a0a118e32c57e077e6c64a89c058cc8de713ce802371d8e97ccbf1a8575012e"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ec_ws.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/PublicKey/_ec_ws.abi3.so",
+      "sha256": "9f64b21901aeb6119d5acdd71561097e395eec973396a17250022692b9e34a57"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/mmap.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/mmap.cpython-314-darwin.so",
+      "sha256": "6f240b9cd379423dc5fa6079cb12326e90fdf3e3085188f9d2a8dc7918b7745b"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_multibytecodec.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_multibytecodec.cpython-314-darwin.so",
+      "sha256": "ee082f5fe710891d20d14cae66b5d0c159e8e6d791fc25e404952136e465c7aa"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_jp.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_jp.cpython-314-darwin.so",
+      "sha256": "3451b68ded1397c89050b461dc9f27f2ad372b2fa0534c474708ec873e63bc46"
+    },
+    "native/runtime/lib/libx264.165.dylib": {
+      "source": "/opt/homebrew/Cellar/x264/r3222/lib/libx264.165.dylib",
+      "sha256": "a3cae11481ca88e997b63175b126d313bae188369779896a8387f0231e444629"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/xxlimited.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/xxlimited.cpython-314-darwin.so",
+      "sha256": "3dfd5e3a7b3db6c1ba99801e0d3db4aa1669f9386353c82c48e4b6d527714391"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cbc.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_cbc.abi3.so",
+      "sha256": "b00b5164ae75504f42f9057754e16dd6ed69427adaa8dce2552af47ff9b3de5e"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_codecs_hk.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_codecs_hk.cpython-314-darwin.so",
+      "sha256": "af398bf34e94d8756e9da4644f4285c20f9a9920af054249161df046d2d17425"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_sha1.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_sha1.cpython-314-darwin.so",
+      "sha256": "cb7eaa6e9a7f069d85bc8038bb47f04edd34f982b91626b62e97d41c7bf02084"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_statistics.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_statistics.cpython-314-darwin.so",
+      "sha256": "369ff5196b356e197c8414f4035142f49f6e7522f6718317ebe62d1b9da142dd"
+    },
+    "native/runtime/python/bin/python3": {
+      "source": "/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/bin/python3.14",
+      "sha256": "eb00c4c2ed439045a4cf7025073d37706085d94957c82c49cc5abf67d4c23135"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/unicodedata.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/unicodedata.cpython-314-darwin.so",
+      "sha256": "424d4c257b770ae23f33ed2fc21d63de26137adac6b315fc67aaf77c85df7755"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_lsprof.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_lsprof.cpython-314-darwin.so",
+      "sha256": "68b82a8e4b693003bca25b3592ab82b5a50b2c6ccf3e4ad683d402dd590ce4ca"
+    },
+    "native/runtime/lib/libvpx.12.dylib": {
+      "source": "/opt/homebrew/Cellar/libvpx/1.17.0/lib/libvpx.12.dylib",
+      "sha256": "c9186c506d524dda0742de82569e62baefcfe78374f303e0595fa66ce8c9cda9"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_keccak.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_keccak.abi3.so",
+      "sha256": "9df8734a881f98d912227d08fbee6e79d8c6dd62a0688ebab5ca7fe50cd35152"
+    },
+    "native/runtime/lib/libavfilter.12.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libavfilter.12.1.102.dylib",
+      "sha256": "897554060c0dd334c0629872859963da7b54b4595fb54b2c854c44c6a692c1bb"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_Salsa20.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_Salsa20.abi3.so",
+      "sha256": "cff868593779f7909c647e4fb03b4658295f09f1590fc2f49f518f9a6fcb6afc"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD2.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_MD2.abi3.so",
+      "sha256": "5bd0901e8f5fe6a30f5d2842d6676aada3b44c0a67f481c8671957be0f8a0700"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_BLAKE2b.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Hash/_BLAKE2b.abi3.so",
+      "sha256": "296e76ef1a7e0b096f80c79b9592d3551c955ff971ec397f0c569aac97107cf9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/termios.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/termios.cpython-314-darwin.so",
+      "sha256": "7a43c93f67779e9a0f8a37a62e1987c4572ed8e8f92a702346781d14815a549d"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_pickle.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_pickle.cpython-314-darwin.so",
+      "sha256": "2717795dd8ce3e9980a8238d6978cfd826292df6b5b3642011b7b3e721c44626"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_eksblowfish.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_eksblowfish.abi3.so",
+      "sha256": "5e2a2386b9b407bafa4dd7210941371bc7f3df52f1af855e131940d6f9955139"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/websockets/speedups.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/websockets/speedups.cpython-314-darwin.so",
+      "sha256": "e491c1adabdb7a6f4f17ea4f6b4ea4950737f7aaab2f7626639863655b278859"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/array.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/array.cpython-314-darwin.so",
+      "sha256": "fb7b1c5933423cb3629491f457b5acc9e7393708cd6c59b7200f3894edfc56b5"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_testsinglephase.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_testsinglephase.cpython-314-darwin.so",
+      "sha256": "9cc7209492ebb8e99f85057f97d79f46321b7fbfb5e796a4a4b6201bb2895c58"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/_brotli.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/_brotli.cpython-314-darwin.so",
+      "sha256": "fc5d3d99218498d98e1bd6fe6324fa5a94033aae1f8fad0bef070daf371feca4"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/binascii.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/binascii.cpython-314-darwin.so",
+      "sha256": "c3f070303febd06c4ca2bfd7bf6c9ff5329d2cb1ba6c3c8c1b4280c7d9933ffc"
+    },
+    "native/runtime/lib/libx265.217.dylib": {
+      "source": "/opt/homebrew/Cellar/x265/4.3/lib/libx265.217.dylib",
+      "sha256": "4ea3ed37062ff05f1d2153a9a889e34f086f8b5792b995feae36d1076aa43ee6"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/zlib.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/zlib.cpython-314-darwin.so",
+      "sha256": "0c67a9b7339acdd610284995c370975978738a939c7334dba7517ab87d3fa09d"
+    },
+    "native/runtime/python/Resources/Python.app/Contents/MacOS/Python": {
+      "source": "package/native/runtime/python/Resources/Python.app/Contents/MacOS/Python",
+      "sha256": "21b3375ed6ab4d952590562ef39ab568c54b45d6d614da1f591339d3a5dd8200"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_ssl.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_ssl.cpython-314-darwin.so",
+      "sha256": "647d0209f9ea115a0d9035963521f482873c5bfddc63c86615d54b4ac67e5e11"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/xxsubtype.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/xxsubtype.cpython-314-darwin.so",
+      "sha256": "a42142dbee2d7ee7b7bce08a403d1e4c7b420b3d260acc837c5f77a44a922fbf"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_aes.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_raw_aes.abi3.so",
+      "sha256": "e371438afa2eb67beb76f9befdf7a2ee441134797f5bbf3fd0abfbf030436998"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_lzma.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_lzma.cpython-314-darwin.so",
+      "sha256": "eb02763f831925e0352a7e0f24c8701e4da315acdc9365dd7cfa913e7dc49bcc"
+    },
+    "native/runtime/lib/libvmaf.3.dylib": {
+      "source": "/opt/homebrew/Cellar/libvmaf/3.2.1/lib/libvmaf.3.dylib",
+      "sha256": "42ffbd59d5fe20a0930132f8dd05baedca2f289da8c286cd3e5936781b4d566a"
+    },
+    "native/runtime/lib/libavutil.61.1.102.dylib": {
+      "source": "/opt/homebrew/Cellar/ffmpeg/9.0.2/lib/libavutil.61.1.102.dylib",
+      "sha256": "d4e27d7e24656c730d997f844f6506cc9cc3245d4aeade86907beecf97f69eac"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_elementtree.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_elementtree.cpython-314-darwin.so",
+      "sha256": "e7a90c4f86e34717526cb2dbf7aaf02fdb01ad8f928e2791faae0d30a931c565"
+    },
+    "native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_chacha20.abi3.so": {
+      "source": "package/native/runtime/python/lib/python3.14/site-packages/Cryptodome/Cipher/_chacha20.abi3.so",
+      "sha256": "a57a40c963f218be70f08b2aebab5837abf888d4c2cb2b25866f83e966451237"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_sqlite3.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_sqlite3.cpython-314-darwin.so",
+      "sha256": "970c56e362b01e5472db403d282ed2f4239cce3bfc0b053fc181948ad5ab4f38"
+    },
+    "native/runtime/lib/libmp3lame.0.dylib": {
+      "source": "/opt/homebrew/Cellar/lame/4.0/lib/libmp3lame.0.dylib",
+      "sha256": "d90973e98bb056189a30bb7784e1fd85fe293e755d2b06cbb7d775bf658f5ea9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_remote_debugging.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_remote_debugging.cpython-314-darwin.so",
+      "sha256": "ca4b4f5c899a1bcaecfb8657c5c848329c3da015ccb6b03bbe22d5b10fe21ab1"
+    },
+    "native/runtime/lib/libopus.0.dylib": {
+      "source": "/opt/homebrew/Cellar/opus/1.6.1/lib/libopus.0.dylib",
+      "sha256": "18bed0bab3c6c9cb383345a296577f6639169e946b2240a8618bec205e989e76"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/syslog.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/syslog.cpython-314-darwin.so",
+      "sha256": "5d7b20c6cd735479a10a8cfea05a7a7bb34b144585c98ef602fb587c42fdc2c9"
+    },
+    "native/runtime/python/lib/python3.14/lib-dynload/_sha3.cpython-314-darwin.so": {
+      "source": "package/native/runtime/python/lib/python3.14/lib-dynload/_sha3.cpython-314-darwin.so",
+      "sha256": "598fd2c507d2acbe3d400b23273aeeae84f7287b7738e892a3afaeb854a6260d"
+    }
+  },
+  "selfContained": true,
+  "minimumMacOS": "26.0"
+}

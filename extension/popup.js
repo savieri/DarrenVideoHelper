@@ -133,9 +133,6 @@ async function scanStreams(generation) {
     const alreadyRendered = currentState?.sessionId === result.sessionId &&
       JSON.stringify(currentState?.streams) === JSON.stringify(result.streams);
     currentState = result;
-    document.getElementById("modeNotice").textContent = result.mode === "full"
-      ? "Full · MP4/WebM 使用 Chrome 下载；HLS/站点解析需要安装 macOS Native Host。"
-      : "Chrome 独立版 · 直接 MP4/WebM 免安装下载。HLS/DASH/站点解析需要 macOS Full。";
     if (!result.navigating) navigationPolls = 0;
 
     pageTitleEl.textContent = currentState.pageTitle || currentState.pageUrl || "当前网页";
@@ -274,7 +271,7 @@ function renderResource(stream) {
   const downloadButton = document.createElement("button");
   downloadButton.type = "button";
   downloadButton.className = "primary download-button";
-  downloadButton.textContent = stream.requiresFull ? "需要 macOS Full" : "下载";
+  downloadButton.textContent = "下载";
   downloadButton.disabled = !stream.canDownloadWholeVideo;
   downloadButton.addEventListener("click", () => downloadStream(stream, downloadButton, qualitySelect.value));
   if (downloadButton.disabled) downloadButton.title = stream.availability || "资源不可下载";
@@ -569,7 +566,6 @@ function renderJobs() {
     top.appendChild(status);
     const title = document.createElement("span");
     title.textContent = job.title || "";
-    title.title = job.title || "";
     top.appendChild(title);
     item.appendChild(top);
 
@@ -584,46 +580,45 @@ function renderJobs() {
     message.textContent = jobLine(job);
     item.appendChild(message);
 
-    if (job.outputPath && job.status === "completed") {
+    if (job.outputPath) {
       const output = document.createElement("code");
       const size = job.fileSize ? ` (${formatBytes(job.fileSize)})` : "";
-      output.textContent = `${job.outputPath.split(/[\\/]/).pop()}${size}`;
+      output.textContent = `${job.outputPath}${size}`;
       item.appendChild(output);
     }
 
     const controls = document.createElement("div");
     controls.className = "job-controls";
-    if (["queued", "paused", "downloading", "merging", "recovering", "verifying"].includes(job.status)) {
+    if (["queued", "paused", "preflight", "downloading", "merging", "validating", "publishing"].includes(job.status)) {
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.className = "small";
       cancel.textContent = "Cancel";
-      cancel.addEventListener("click", () => sendMessage({ type: "cancelJob", jobId: job.id, keepData: job.browserDownload ? true : window.confirm("保留此任务的恢复数据？点击取消将清理此任务的临时数据，不删除已完成文件。") }));
+      cancel.addEventListener("click", () => sendMessage({ type: "cancelJob", jobId: job.id }));
       controls.appendChild(cancel);
     }
-    if (["failed", "incomplete", "attention"].includes(job.status) && (job.details || job.logs?.length)) {
+    if (["failed", "incomplete"].includes(job.status) && (job.details || job.logs?.length)) {
       const details = document.createElement("details");
       details.open = expanded.has(job.id);
       const summary = document.createElement("summary");
       summary.textContent = "错误详情";
       details.appendChild(summary);
       const pre = document.createElement("pre");
-      pre.textContent = [job.error, Number.isInteger(job.exitCode) ? `yt-dlp 退出码 ${job.exitCode}` : "",
-        job.details, ...(job.logs || [])].filter(Boolean).join("\n");
+      pre.textContent = [job.error, Number.isInteger(job.exitCode) ? `工具退出码 ${job.exitCode}` : "",
+        job.details, ...Object.entries(job.stageExitCodes || {}).map(([stage, code]) => `${stage} 退出码 ${code}`),
+        ...(job.logs || [])].filter(Boolean).join("\n");
       details.appendChild(pre);
       controls.appendChild(details);
     }
-    if (["failed", "incomplete", "cancelled", "attention"].includes(job.status)) {
+    if (["failed", "incomplete", "cancelled"].includes(job.status)) {
       const retry = document.createElement("button");
       retry.type = "button"; retry.className = "small";
-      retry.textContent = job.canResume ? "验证后续传" : job.validationPending ? "重新校验" : "重新尝试";
-      retry.addEventListener("click", async () => {
-        const result = await sendMessage({ type: "retryJob", jobId: job.id });
-        if (!result?.ok) showNotice(result?.error || "无法重试。", "error");
-      });
+      retry.textContent = job.validationPending || job.stage === "validating" ? "恢复验证"
+        : ["merging", "publishing"].includes(job.stage) ? "恢复后处理" : "重试 / 续传";
+      retry.addEventListener("click", () => sendMessage({ type: "retryJob", jobId: job.id }));
       controls.appendChild(retry);
     }
-    if (["completed", "failed", "incomplete", "cancelled", "attention"].includes(job.status)) {
+    if (["completed", "failed", "incomplete", "cancelled"].includes(job.status)) {
       const diagnostics = document.createElement("button");
       diagnostics.type = "button";
       diagnostics.className = "small";
@@ -636,29 +631,6 @@ function renderJobs() {
         } catch (error) { showNotice(error.message, "error"); }
       });
       controls.appendChild(diagnostics);
-    }
-    if (["attention", "incomplete", "failed"].includes(job.status) && /^hls/.test(job.kind || "")) {
-      const refresh = document.createElement("button"); refresh.type = "button"; refresh.className = "small";
-      refresh.textContent = "重新检测并恢复";
-      refresh.addEventListener("click", async () => {
-        const result = await sendMessage({ type: "resumeWithCurrent", jobId: job.id });
-        if (!result?.ok) showNotice(result?.error || "无法恢复。", "error");
-      }); controls.appendChild(refresh);
-    }
-    if (["attention", "failed", "incomplete", "cancelled"].includes(job.status) && (job.canResume || job.fragmentsDone > 0)) {
-      const clear = document.createElement("button"); clear.type = "button"; clear.className = "small"; clear.textContent = "清理恢复数据";
-      clear.addEventListener("click", async () => {
-        if (!window.confirm("仅清理此任务的临时恢复数据？已完成文件不会被删除。")) return;
-        const result = await sendMessage({ type: "cancelJob", jobId: job.id, keepData: false });
-        if (!result?.ok) showNotice(result?.error || "无法清理。", "error");
-      }); controls.appendChild(clear);
-    }
-    if (job.status === "completed") {
-      const open = document.createElement("button"); open.type = "button"; open.className = "small"; open.textContent = "显示文件";
-      open.addEventListener("click", async () => {
-        const result = await sendMessage({ type: "openJobOutput", jobId: job.id });
-        if (!result?.ok) showNotice(result?.error || "无法显示文件。", "error");
-      }); controls.appendChild(open);
     }
     if (controls.childNodes.length) item.appendChild(controls);
 
@@ -684,20 +656,24 @@ function focusJob(jobId) {
 }
 
 function jobStatus(job) {
-  const labels = { queued: "Waiting", downloading: "Downloading", paused: "Paused", recovering: "Recovering",
-    attention: "Requires attention", verifying: "Verifying", merging: "Verifying · 合并中",
-    completed: "Completed", failed: "Failed", cancelled: "Cancelled" };
-  if (job.status === "incomplete") return job.canResume ? "Paused · 可验证后续传" : "Requires attention";
-  return labels[job.status] || "Requires attention";
+  if (job.status === "completed") return "Completed";
+  if (job.status === "failed") return "Failed";
+  if (job.status === "incomplete") return job.validationPending ? "成品待校验" : "未完成，可续传";
+  if (job.status === "queued") return "Queued";
+  if (job.status === "paused") return "Paused";
+  if (job.status === "cancelled") return "Canceled";
+  const stageLabels = { preflight: "检查输入与空间", downloading: "下载中", merging: "合并中",
+    validating: "验证中", publishing: "发布成品中" };
+  const stage = job.stage === "verifying" ? "validating" : job.stage || job.status;
+  if (stageLabels[stage]) return `${stageLabels[stage]}${stage === "downloading" && job.percent ? ` · ${job.percent}%` : ""}`;
+  if (job.percent) return `${job.percent}%`;
+  return "Running";
 }
 
 function jobLine(job) {
   const parts = [job.message || job.error || ""];
-  if (job.fragmentsTotal) parts.push(`分片 ${job.fragmentsDone || 0}/${job.fragmentsTotal}`);
-  if (job.downloadedBytes) parts.push(`已接收 ${formatBytes(job.downloadedBytes)}`);
-  if (["downloading", "recovering"].includes(job.status) && job.speed) parts.push(job.speed);
-  if (["downloading", "recovering"].includes(job.status) && job.eta) parts.push(`ETA ${job.eta}`);
-  if (["merging", "verifying"].includes(job.status)) parts.push("下载阶段结束，尚未确认完成");
+  if (job.status === "downloading" && job.speed) parts.push(job.speed);
+  if (job.status === "downloading" && job.eta) parts.push(`ETA ${job.eta}`);
   return parts.filter(Boolean).join(" · ");
 }
 

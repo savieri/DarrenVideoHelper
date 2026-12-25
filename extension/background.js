@@ -1,4 +1,5 @@
 const HOST_NAME = "com.darren.videohelper";
+const BUILD_ID = "darren-v1.2.4-cache.1";
 const PAGE_EXTRACTOR_ID_PREFIX = "__page_extractor__:";
 const HLS_PATH_PATTERN = /\/index-[^/?#]+|\/(?:master|manifest|playlist)(?:[/?#]|$)/i;
 const STREAM_URL_PATTERN = /\.(m3u8|mp4|webm|m4s|ts)(?:$|[?#])/i;
@@ -10,8 +11,9 @@ const MAX_HEADERS_PER_TAB = 140;
 const MAX_LOG_LINES = 140;
 const NATIVE_START_TIMEOUT_MS = 20 * 1000;
 const NATIVE_HOST_LOG_PATH = "~/Library/Logs/DarrenVideoHelper/native-host.log";
-const ACTIVE_JOB_STATUSES = new Set(["queued", "downloading", "merging", "recovering", "verifying"]);
-const TERMINAL_JOB_STATUSES = new Set(["completed", "failed", "cancelled", "incomplete", "attention"]);
+const PROCESSING_JOB_STATUSES = new Set(["preflight", "downloading", "merging", "validating", "publishing"]);
+const ACTIVE_JOB_STATUSES = new Set(["queued", ...PROCESSING_JOB_STATUSES]);
+const TERMINAL_JOB_STATUSES = new Set(["completed", "failed", "cancelled", "incomplete"]);
 const SESSION_ENRICH_RETRIES = 1;
 const RECENT_MAIN_MEDIA_WINDOW_MS = 90 * 1000;
 const DETECTION_STORAGE_PREFIX = "activeDetection:";
@@ -21,35 +23,22 @@ const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 const MAX_PLAYLIST_RECORDS = 180;
 const MAX_PENDING_MEDIA = 40;
 const PENDING_MEDIA_TTL_MS = 30 * 1000;
-// Conservative memory estimates leave space below Chrome's 10 MiB session quota.
-const SESSION_CACHE_BYTES = 1024 * 1024;
-const DETECTION_TAB_BYTES = 96 * 1024;
-const JOB_CREDENTIALS_KEY = "downloadJobCredentialsV9";
-let sessionCacheWrites = Promise.resolve();
-let sessionCacheWarning = false;
-let legacyJobsMigrated = false;
 const DEFAULT_SETTINGS = {
   outputDir: "~/Downloads/video_downloads",
   defaultQuality: "best",
   maxConcurrent: 2,
-  autoCookies: false,
+  autoCookies: true,
   skipDownloaded: true,
   onlyMp4: true,
-  nativeDirect: false,
-  networkRetries: 4,
-  networkTimeout: 20,
   showAdvanced: false
 };
 
 const tabState = new Map();
 const jobs = new Map();
 const runningPorts = new Map();
-const nativeDispatchClaims = new Set();
-let enqueueSerial = Promise.resolve();
 let queuePaused = false;
 let processingQueue = false;
 const detectionWrites = new Map();
-const detectionDirty = new Set();
 let detectionInitialized = false;
 const detectionReady = restoreDetectionState().catch(() => {}).then(() => {
   detectionInitialized = true;
@@ -66,33 +55,32 @@ function detectionSnapshot(state) {
       && !isHardExcludedUrl(stream.lastUrl || stream.url))
     .slice(0, MAX_PERSISTED_MEDIA)
     .map((stream) => ({ ...stream, headers: { ...stream.headers } }));
-  const snapshot = {
+  return {
     version: 2,
     savedAt: Date.now(),
     sessionId: state.sessionId,
     pageUrl: state.pageUrl,
     pageIdentity: state.pageIdentity,
     documentId: state.documentId,
-    pageTitle: String(state.pageTitle || "").slice(0, 300),
+    pageTitle: state.pageTitle,
     currentSrc: state.currentSrc,
     mainPlaylistUrl: state.mainPlaylistUrl,
     mainFrameId: state.mainFrameId,
     createdAt: state.createdAt,
-    thumbnailUrl: /^https?:/i.test(state.thumbnailUrl || "") && state.thumbnailUrl.length < 4096 ? state.thumbnailUrl : "",
+    thumbnailUrl: state.thumbnailUrl,
     hasVideoElement: state.hasVideoElement,
     videoDuration: state.videoDuration,
     mainVideoHeight: state.mainVideoHeight,
     mainVideoWidth: state.mainVideoWidth,
     mainVideoObservedAt: state.mainVideoObservedAt,
     resourceSince: state.resourceSince,
-    previousMediaUrls: Array.from(state.previousMediaUrls).slice(-100),
-    recentMedia: (state.recentMedia || []).slice(-20),
+    previousMediaUrls: Array.from(state.previousMediaUrls),
+    recentMedia: (state.recentMedia || []).slice(-80),
     activeMediaId: state.activeMediaId || "",
     activeMediaChangedAt: state.activeMediaChangedAt || 0,
     mediaCandidates: Array.from(state.mediaCandidates?.values?.() || [])
       .filter(candidate => Date.now() - candidate.lastSeenAt < 10 * 60 * 1000)
-      .sort((a,b) => Number(b.mediaId === state.activeMediaId) - Number(a.mediaId === state.activeMediaId))
-      .slice(0, 4),
+      .slice(-40),
     invalidated: state.invalidated,
     invalidatedAt: state.invalidatedAt,
     pendingPageUrl: state.pendingPageUrl,
@@ -106,72 +94,21 @@ function detectionSnapshot(state) {
         return (isHlsKind(kind) || isDirectVideoKind(kind)) && Date.now() - candidate.bufferedAt <= PENDING_MEDIA_TTL_MS;
       }).slice(0, MAX_PERSISTED_MEDIA)
   };
-  // These are disposable detection hints. Keep the selected player's identity,
-  // never truncate a resource URL into a different URL to make it fit.
-  for (const field of ["pendingMedia", "recentMedia", "streams", "mediaCandidates", "previousMediaUrls", "invalidatedMediaUrls"]) {
-    while (snapshot[field].length && storageBytes(snapshot) > DETECTION_TAB_BYTES) snapshot[field].pop();
-  }
-  return storageBytes(snapshot) <= DETECTION_TAB_BYTES ? snapshot : null;
 }
 
 function persistDetectionState(tabId) {
   if (!chrome.storage.session) return Promise.resolve();
-  detectionDirty.add(tabId);
-  if (detectionWrites.has(tabId)) return detectionWrites.get(tabId);
-  // Coalesce bursts and read the current session when writing, not when queued.
-  const write = Promise.resolve().then(async () => {
-    while (detectionDirty.delete(tabId)) {
-      const state = tabState.get(tabId), key = `${DETECTION_STORAGE_PREFIX}${tabId}`;
-      const snapshot = state?.pageUrl ? detectionSnapshot(state) : null;
-      if (snapshot) await writeSessionCache({ [key]: snapshot });
-      else await chrome.storage.session.remove(key);
-    }
-  }).catch(() => {}).finally(() => detectionWrites.delete(tabId));
+  const state = tabState.get(tabId);
+  const key = `${DETECTION_STORAGE_PREFIX}${tabId}`;
+  const snapshot = state?.pageUrl ? detectionSnapshot(state) : null;
+  // Serialize writes per tab so a late old-session write cannot undo a navigation.
+  const write = (detectionWrites.get(tabId) || Promise.resolve()).then(() =>
+    snapshot ? chrome.storage.session.set({ [key]: snapshot }) : chrome.storage.session.remove(key)
+  ).catch(() => {});
   detectionWrites.set(tabId, write);
-  return write;
-}
-
-function storageBytes(value) {
-  // Chrome measures session memory rather than JSON bytes. This is deliberately
-  // conservative; a real quota rejection is also handled below.
-  return JSON.stringify(value).length * 2 + 256;
-}
-
-function writeSessionCache(values) {
-  const write = sessionCacheWrites.catch(() => {}).then(async () => {
-    if (!chrome.storage.session) return false;
-    const stored = await chrome.storage.session.get(null);
-    const obsolete = legacyJobsMigrated ? Object.keys(stored).filter(key => key === "downloadJobsV6" || key === "downloadQueuePausedV6") : [];
-    if (obsolete.length) {
-      await chrome.storage.session.remove(obsolete);
-      for (const key of obsolete) delete stored[key];
-    }
-    const evictable = Object.keys(stored).filter(key => key.startsWith(DETECTION_STORAGE_PREFIX) && !(key in values))
-      .sort((a,b) => (stored[a]?.savedAt || 0) - (stored[b]?.savedAt || 0));
-    while (evictable.length && storageBytes({ ...stored, ...values }) > SESSION_CACHE_BYTES) {
-      const key = evictable.shift(); await chrome.storage.session.remove(key); delete stored[key];
-    }
-    try {
-      if (storageBytes({ ...stored, ...values }) > SESSION_CACHE_BYTES) {
-        await chrome.storage.session.remove(Object.keys(values)); return false;
-      }
-      await chrome.storage.session.set(values);
-      return true;
-    } catch (error) {
-      // Only disposable caches are evicted. Never clear jobs/local storage or
-      // unrelated extension settings to recover from a cache quota failure.
-      const keys = Object.keys(stored).filter(key => key.startsWith(DETECTION_STORAGE_PREFIX));
-      if (keys.length) await chrome.storage.session.remove(keys);
-      try { await chrome.storage.session.set(values); return true; }
-      catch {
-        await chrome.storage.session.remove(Object.keys(values));
-        if (!sessionCacheWarning) console.warn("VideoHelper session cache unavailable; durable jobs remain saved.");
-        sessionCacheWarning = true;
-        return false;
-      }
-    }
-  }).catch(() => false);
-  sessionCacheWrites = write;
+  void write.then(() => {
+    if (detectionWrites.get(tabId) === write) detectionWrites.delete(tabId);
+  });
   return write;
 }
 
@@ -243,6 +180,12 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.sync.get(DEFAULT_SETTINGS).then((stored) => {
     chrome.storage.sync.set({ ...DEFAULT_SETTINGS, ...stored });
   });
+});
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === "reload_extension") {
+    chrome.runtime.reload();
+  }
 });
 
 chrome.webRequest.onBeforeRequest.addListener(
@@ -449,13 +392,10 @@ function handleRuntimeMessage(message, sender, sendResponse) {
     return false;
   }
   if (message?.type === "getDiagnostics") {
-    const originalSendResponse = sendResponse;
-    sendResponse = value => originalSendResponse(value.diagnostics
-      ? { ...value, diagnostics: redactDiagnostics(value.diagnostics) } : value);
     getPopupState(message.tabId).then(p => {
       const state = tabState.get(p.tabId);
       sendResponse({ ok: true, diagnostics: {
-        version: chrome.runtime.getManifest().version_name, generatedAt: new Date().toISOString(),
+        version: chrome.runtime.getManifest().version_name, extensionBuild: BUILD_ID, generatedAt: new Date().toISOString(),
         pageUrl: diagnosticUrl(state?.pageUrl), documentId: state?.documentId,
         sessionId: state?.sessionId, currentSrc: diagnosticUrl(state?.currentSrc), resourceSince: state?.resourceSince,
         mainFrameId: state?.mainFrameId, duration: state?.videoDuration, invalidated: state?.invalidated,
@@ -533,27 +473,11 @@ function handleRuntimeMessage(message, sender, sendResponse) {
     return true;
   }
   if (message.type === "cancelJob") {
-    cancelJob(message.jobId, message.keepData !== false).then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
+    cancelJob(message.jobId);
+    sendResponse({ ok: true });
     return true;
   }
 
-  if (message.type === "resumeWithCurrent") {
-    resumeWithCurrent(message.jobId).then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  if (message.type === "openJobOutput") {
-    const job = jobs.get(message.jobId);
-    if (job?.status !== "completed") { sendResponse({ ok: false, error: "任务尚未完成。" }); return false; }
-    Promise.resolve().then(async () => {
-      if (job.browserDownload) await chrome.downloads.show(job.browserDownloadId);
-      else {
-        const result = await nativeControl(message.jobId, "open");
-        if (result?.type !== "open_ack") throw new Error(result?.message || "无法显示文件。");
-      }
-      sendResponse({ ok: true });
-    }).catch(error => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
   if (message.type === "reloadExtension") {
     chrome.runtime.reload();
     sendResponse({ ok: true });
@@ -566,7 +490,7 @@ function handleRuntimeMessage(message, sender, sendResponse) {
     return true;
   }
   if (message.type === "getJobs") {
-    jobsReady.then(refreshBrowserDownloads).then(() => sendResponse({ ok: true, jobs: publicJobs(), queuePaused }));
+    sendResponse({ ok: true, jobs: publicJobs(), queuePaused });
     return true;
   }
 
@@ -703,7 +627,6 @@ async function getPopupState(tabId, retryCount = 0) {
     streams.push({ ...card, exactSelection: false, group: "other", recommended: false,
       availability: "站点解析", recommendationReason: "由站点解析器按当前网页选择媒体" });
   }
-  for (const stream of streams) stream.requiresFull = !hasNativeMode() && !isDirectVideoKind(stream.kind);
   const recommended = recommendMainResource(streams, state);
   if (recommended) {
     recommended.group = "recommended";
@@ -743,7 +666,6 @@ async function getPopupState(tabId, retryCount = 0) {
       ...(probes.remaining < 0 ? ["本次清单探测达到上限，未探测的资源仍保留"] : []),
       ...(state.inventoryEvicted ? ["当前标签页的资源缓存已达上限"] : [])
     ],
-    mode: hasNativeMode() ? "full" : "chrome",
     settings,
     queuePaused,
     jobs: publicJobs()
@@ -1705,8 +1627,6 @@ const refreshRunners = new Set();
 const refreshTimers = new Map();
 const refreshDeadlineTimers = new Map();
 let jobWrites = Promise.resolve();
-let jobWritePending = false;
-let jobWriteDirty = false;
 let jobsInitialized = false;
 const jobsReady = detectionReady.then(restoreDownloadJobs).then(() => {
   jobsInitialized = true;
@@ -1720,82 +1640,39 @@ const jobsReady = detectionReady.then(restoreDownloadJobs).then(() => {
 });
 
 function persistDownloadJobs() {
-  jobWriteDirty = true;
-  if (jobWritePending) return jobWrites;
-  jobWritePending = true;
-  jobWrites = jobWrites.catch(() => {}).then(async () => {
-    while (jobWriteDirty) {
-      jobWriteDirty = false;
-      const list = [...jobs.values()];
-      const retained = list.filter(job => !TERMINAL_JOB_STATUSES.has(job.status))
-        .concat(list.filter(job => TERMINAL_JOB_STATUSES.has(job.status)).slice(-30));
-      const credentials = {};
-      const cleanPayload = (value, id, field) => {
-        if (!value) return value;
-        const copy = { ...value };
+  const list = [...jobs.values()];
+  const retained = list.filter(job => !TERMINAL_JOB_STATUSES.has(job.status))
+    .concat(list.filter(job => TERMINAL_JOB_STATUSES.has(job.status)).slice(-30));
+  const snapshot = JSON.parse(JSON.stringify(retained));
+  const write = jobWrites.catch(() => {}).then(async () => {
+    await chrome.storage.session.set({ [JOB_STORAGE_KEY]: snapshot, downloadQueuePausedV6: queuePaused });
+    // Persist job history across browser restarts; request cookies remain session-only.
+    const durable = snapshot.map(job => {
+      const clean = structured => {
+        const copy = { ...structured };
         for (const key of ["headers", "renditionMasterHeaders"]) if (copy[key]) {
           copy[key] = { ...copy[key] };
-          const secret = {};
-          for (const name of ["cookie", "authorization"]) {
-            if (copy[key][name]) secret[name] = copy[key][name];
-            delete copy[key][name];
-          }
-          if (Object.keys(secret).length && jobs.get(id)?.status !== "completed") {
-            credentials[id] ||= {}; credentials[id][field] ||= {}; credentials[id][field][key] = secret;
-          }
+          delete copy[key].cookie;
+          delete copy[key].authorization;
         }
         return copy;
       };
-      const durable = retained.map(job => ({ ...job,
-        logs: (job.logs || []).slice(-12).map(line => String(line).slice(0, 400)),
-        flowLog: (job.flowLog || []).slice(-20).map(entry => ({ at: entry.at, event: String(entry.event || "").slice(0, 80) })),
-        details: String(job.details || "").slice(0, 2000),
-        payload: cleanPayload(job.payload, job.id, "payload"),
-        originalPayload: cleanPayload(job.originalPayload, job.id, "originalPayload")
-      }));
-      // Required state is saved first. A disposable session-cache failure must
-      // never prevent durable task state or trigger a second download dispatch.
-      await chrome.storage.local.set({ downloadJobsV8: durable, downloadQueuePausedV9: queuePaused });
-      legacyJobsMigrated = true;
-      // Credentials are the only job data cached in session. If they cannot fit,
-      // the task still exists; fresh authorization may be needed after restart.
-      for (const id of Object.keys(credentials).reverse()) {
-        if (storageBytes(credentials) <= 256 * 1024) break;
-        delete credentials[id];
-      }
-      await writeSessionCache({ [JOB_CREDENTIALS_KEY]: credentials });
-    }
-  }).finally(() => { jobWritePending = false; });
-  return jobWrites;
+      return { ...job, payload: clean(job.payload), originalPayload: clean(job.originalPayload) };
+    });
+    await chrome.storage.local.set({ downloadJobsV8: durable });
+  });
+  jobWrites = write;
+  return write;
 }
 
 async function restoreDownloadJobs() {
-  const saved = await chrome.storage.session.get({ [JOB_STORAGE_KEY]: [], [JOB_CREDENTIALS_KEY]: {}, downloadQueuePausedV6: false }).catch(() => ({}));
+  const saved = await chrome.storage.session.get({ [JOB_STORAGE_KEY]: [], downloadQueuePausedV6: false });
+  queuePaused = saved.downloadQueuePausedV6 === true;
   const durable = await chrome.storage.local.get({ downloadJobsV8: [] });
-  queuePaused = (durable.downloadQueuePausedV9 ?? saved.downloadQueuePausedV6) === true;
   const merged = new Map((durable.downloadJobsV8 || []).map(job => [job.id, job]));
   for (const job of saved[JOB_STORAGE_KEY] || []) merged.set(job.id, job);
-  for (const [id, fields] of Object.entries(saved[JOB_CREDENTIALS_KEY] || {})) {
-    const job = merged.get(id);
-    if (!job) continue;
-    for (const field of ["payload", "originalPayload"]) {
-      if (!job[field]) continue;
-      for (const key of ["headers", "renditionMasterHeaders"]) {
-        if (fields[field]?.[key]) job[field][key] = { ...job[field][key], ...fields[field][key] };
-      }
-    }
-  }
   for (const job of merged.values()) if (job?.id && job.payload && !jobs.has(job.id)) jobs.set(job.id, job);
   for (const job of jobs.values()) {
-    if (job.browserDownload) {
-      if (!TERMINAL_JOB_STATUSES.has(job.status) && Number.isInteger(job.browserDownloadId)) {
-        await refreshBrowserJob(job);
-      } else if (!TERMINAL_JOB_STATUSES.has(job.status) && job.browserDispatching) {
-        // Never start a duplicate after suspension between API dispatch and ID persistence.
-        job.status = "incomplete"; job.message = "Chrome 下载状态未确认，请先检查 chrome://downloads，再重试。";
-      }
-      continue;
-    }
     if (!["completed", "cancelled"].includes(job.status) && (job.nativeDispatched || ["failed", "incomplete"].includes(job.status))) {
       await reconcileNativeJob(job);
     }
@@ -1837,19 +1714,55 @@ function queryNativeJob(jobId) {
   });
 }
 
+function processingStage(stage, fallback = "downloading") {
+  const normalized = ({ verifying: "validating", input_check: "preflight", merge_queued: "merging" })[stage] || stage;
+  return PROCESSING_JOB_STATUSES.has(normalized) ? normalized : fallback;
+}
+
+function redactNativeDiagnostic(value) {
+  if (Array.isArray(value)) return value.map(redactNativeDiagnostic);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+    [key, /^(cookie|authorization|proxy-authorization|headers|token|password|secret)$/i.test(key)
+      ? "<redacted>" : redactNativeDiagnostic(item)]));
+  if (typeof value !== "string") return value;
+  return value.replace(/https?:\/\/[^\s"'<>]+/gi, url => diagnosticUrl(url))
+    .replace(/((?:cookie|authorization|password|token|secret)\s*[:=]\s*)[^\n]+/gi, "$1<redacted>");
+}
+
+function nativeDiagnosticPatch(job, message) {
+  const patch = {};
+  const stage = processingStage(message.failedStage || message.postprocess?.failedStage || message.stage || message.phase, "");
+  if (stage) patch.stage = stage;
+  if (message.buildId) patch.nativeBuild = { ...(job.nativeBuild || {}), buildId: message.buildId,
+    ...(message.sourceHash ? { sourceHash: message.sourceHash } : {}) };
+  if (message.stageExitCodes || (stage && message.exitCode != null)) {
+    patch.stageExitCodes = { ...(job.stageExitCodes || {}), ...(message.stageExitCodes || {}),
+      ...(stage && message.exitCode != null ? { [stage]: message.exitCode } : {}) };
+  }
+  for (const key of ["canResume", "errorCode", "fragmentsDone", "fragmentsTotal", "diskSpace", "checkpointState"]) {
+    if (message[key] !== undefined) patch[key] = redactNativeDiagnostic(message[key]);
+  }
+  if (message.command || message.stderr || message.exceptionStack || message.stack || message.toolDiagnostics) {
+    const entry = redactNativeDiagnostic({ stage: stage || job.stage, command: message.command,
+      stderr: message.stderr, exitCode: message.exitCode ?? null,
+      exceptionStack: message.exceptionStack || message.stack, diagnostics: message.toolDiagnostics });
+    patch.toolDiagnostics = [...(job.toolDiagnostics || []), entry].slice(-32);
+  }
+  return patch;
+}
+
 async function exportJobDiagnostics(jobId) {
   await jobsReady;
   const job = jobs.get(jobId);
   if (!job) throw new Error("找不到下载任务。");
   const snapshot = {
-    version: chrome.runtime.getManifest().version_name, generatedAt: new Date().toISOString(),
+    version: chrome.runtime.getManifest().version_name, extensionBuild: BUILD_ID, generatedAt: new Date().toISOString(),
     jobId, title: job.title, status: job.status, message: job.message, error: job.error,
-    phase: job.phase, canResume: job.canResume === true, errorCode: job.errorCode, httpStatus: job.httpStatus,
-    fragmentsDone: job.fragmentsDone, fragmentsTotal: job.fragmentsTotal, downloadedBytes: job.downloadedBytes,
-    details: job.details, exitCode: job.exitCode ?? null, logs: job.logs, flow: job.flowLog,
+    details: job.details, exitCode: job.exitCode ?? null, nativeBuild: job.nativeBuild || null,
+    stage: job.stage || job.status, stageExitCodes: job.stageExitCodes || {},
+    toolDiagnostics: job.toolDiagnostics || [], logs: job.logs, flow: job.flowLog,
     pageUrl: diagnosticUrl(job.pageUrl), resourceUrl: diagnosticUrl(job.payload.url)
   };
-  if (job.browserDownload || !hasNativeMode()) return redactDiagnostics(snapshot);
   let port;
   try {
     const nativeLog = await new Promise((resolve, reject) => {
@@ -1874,7 +1787,10 @@ async function exportJobDiagnostics(jobId) {
       });
       read(0);
     });
-    snapshot.nativeLog = nativeLog.split("\n").filter(Boolean).map(line => JSON.parse(line));
+    snapshot.nativeLog = nativeLog.split("\n").filter(Boolean).map(line => redactNativeDiagnostic(JSON.parse(line)));
+    for (const entry of snapshot.nativeLog) {
+      if (entry.stage && entry.exitCode != null) snapshot.stageExitCodes[entry.stage] = entry.exitCode;
+    }
     if (snapshot.exitCode == null) {
       snapshot.exitCode = snapshot.nativeLog.findLast(entry => entry.event === "process_exit")?.exitCode ?? null;
     }
@@ -1883,7 +1799,7 @@ async function exportJobDiagnostics(jobId) {
   } finally {
     if (port) safeDisconnect(port);
   }
-  return redactDiagnostics(snapshot);
+  return snapshot;
 }
 
 async function reconcileNativeJob(job) {
@@ -1893,8 +1809,9 @@ async function reconcileNativeJob(job) {
     const result = await queryNativeJob(job.id);
     if (generation !== job.attemptId || job.status === "completed") return;
     const saved = result.state || {};
+    Object.assign(job, nativeDiagnosticPatch(job, saved));
     if (result.active) {
-      Object.assign(job, { status: ["recovering","verifying","merging"].includes(saved.status) ? saved.status : "downloading", phase: saved.phase, canResume: Boolean(saved.canResume), reconciling: true, message: "本地任务仍在处理，正在恢复状态…" });
+      Object.assign(job, { status: processingStage(saved.stage || saved.phase, "downloading"), reconciling: true, message: "本地任务仍在处理，正在恢复状态…" });
       await chrome.alarms?.create?.(`video-status:${job.id}`, { when: Date.now() + 5000 });
     } else if (saved.status === "completed") {
       // Authoritative disk ledger may repair a beta.7 failed card.
@@ -1905,36 +1822,32 @@ async function reconcileNativeJob(job) {
         message: "下载完成，最终 MP4 已通过校验。" });
       await saveHistory(publicJob(job));
     } else {
-      Object.assign(job, { status: ["failed", "attention", "cancelled"].includes(saved.status) ? saved.status : "incomplete",
+      Object.assign(job, { status: saved.status === "failed" ? "failed" : "incomplete",
         flowState: "INCOMPLETE", reconciling: false, outputPath: saved.outputPath || job.outputPath,
         exitCode: saved.exitCode ?? job.exitCode, error: saved.error || job.error, speed: "", eta: "",
-        canResume: saved.canResume === true, phase: saved.phase || "attention",
-        fragmentsDone: saved.fragmentsDone || 0, fragmentsTotal: saved.fragmentsTotal || 0, downloadedBytes: saved.downloadedBytes || 0,
-        httpStatus: saved.httpStatus, errorCode: saved.errorCode,
         validationPending: Boolean(saved.validationPending),
-        details: saved.details || job.details, message: saved.message || "下载未完成，请重新检测后重试。" });
+        details: saved.details || job.details, message: saved.message || "未确认完成，可重试/续传。" });
     }
   } catch (error) {
     job.status = "incomplete"; job.reconciling = false;
-    job.canResume = false; job.message = `暂时无法确认本地任务状态：${error.message} 请稍后重试。`;
+    job.message = `未确认完成：${error.message} 可稍后重试/续传。`;
   }
   await persistDownloadJobs(); broadcastJob(job);
 }
 
 async function retryJob(jobId) {
   const job = jobs.get(jobId);
-  if (!job || !["incomplete", "failed", "cancelled", "attention"].includes(job.status)) return;
-  if (!job.browserDownload) await reconcileNativeJob(job);
+  if (!job || !["incomplete", "failed", "cancelled"].includes(job.status)) return;
+  await reconcileNativeJob(job);
   if (job.status === "completed" || job.reconciling) return;
   Object.assign(job, { status: "queued", flowState: "DOWNLOAD_START", retryCount: 0,
-    browserDownloadId: undefined, browserDispatching: false, nativeDispatched: false, rejectedUrls: [], error: "", details: "", exitCode: null, percent: "",
+    nativeDispatched: false, rejectedUrls: [], error: "", details: "", exitCode: null, percent: "",
     speed: "", eta: "",
     playerRefreshAttempted: false, refreshRequestedAt: 0, refreshDeadline: 0, message: "准备重试…" });
   const state = tabState.get(job.payload.tabId);
   const resource = state?.streams.get(job.payload.resourceId);
   const sameResource = resource && (resource.lastUrl || resource.url) === job.payload.resourceUrl;
   job.payload = deepFreeze({ ...job.payload, refreshAttempt: 0,
-    settings: { ...job.payload.settings, ...await loadSettings(), outputDir: job.payload.settings?.outputDir || DEFAULT_SETTINGS.outputDir },
     headers: sameResource ? downloadHeaders(state, resource, job.payload.url) : job.payload.headers,
     renditionMasterHeaders: sameResource && job.payload.renditionMasterUrl
       ? downloadHeaders(state, resource, job.payload.renditionMasterUrl) : job.payload.renditionMasterHeaders });
@@ -1958,7 +1871,7 @@ async function transitionJob(job, flowState, message, patch = {}) {
 
 async function failRefreshJob(job, message) {
   if (TERMINAL_JOB_STATUSES.has(job.status)) return;
-  updateJob(job.id, { status: job.canResume || [401,403].includes(job.httpStatus) ? "attention" : job.outputPath ? "incomplete" : "failed", error: message, message: job.outputPath ? `${message} 数据已保留，请按任务提示重试。` : message, flowState: "FAILED" });
+  updateJob(job.id, { status: job.outputPath ? "incomplete" : "failed", error: message, message: job.outputPath ? `${message} 未完成，可重试/续传。` : message, flowState: "FAILED" });
   const port = runningPorts.get(job.id);
   runningPorts.delete(job.id);
   if (port) safeDisconnect(port);
@@ -2048,7 +1961,7 @@ function matchingHlsCandidates(job, state, freshOnly, allowProbe = false) {
     const snapshot = original.mediaSnapshot;
     const active = state.mediaCandidates?.get?.(state.activeMediaId);
     if (snapshot && active) {
-      // A recreated player can still present the same asset; the native manifest/byte checks remain authoritative.
+      if (snapshot.videoElementToken && snapshot.videoElementToken !== active.videoElementToken) return false;
       if (snapshot.frameId != null && snapshot.frameId !== active.frameId) return false;
       if (snapshot.mediaId !== active.mediaId && snapshot.currentSrc && active.currentSrc &&
         mediaPath(snapshot.currentSrc) !== mediaPath(active.currentSrc)) return false;
@@ -2063,13 +1976,13 @@ function matchingHlsCandidates(job, state, freshOnly, allowProbe = false) {
     // A captured matching variant is usable when the old master has expired.
     const title = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
     const candidateTitle = state.mediaCandidates?.get?.(state.activeMediaId || stream.mediaId)?.title || state.pageTitle;
-    // Mutable webpage titles do not establish content identity.
+    if (original.pageTitle && candidateTitle && title(original.pageTitle) !== title(candidateTitle)) return false;
     if (original.videoIdentity && state.videoId && state.videoId !== original.videoIdentity) return false;
     const duration = playlistDuration(state, stream) || Number(stream.duration || 0);
     if (duration && original.expectedDuration && Math.abs(duration - original.expectedDuration) > Math.max(10, original.expectedDuration * 0.1)) return false;
     if (stream.kind !== "hls_master" && original.selectedHeight && stream.quality && stream.quality !== original.selectedHeight) return false;
+    if (rejected.has(url)) return false;
     const recent = (state.recentMedia || []).filter(item => item.url === url).at(-1);
-    if (rejected.has(url) && !(freshOnly && recent?.status >= 200 && recent.status < 300 && recent.observedAt >= (job.refreshRequestedAt || 0))) return false;
     if ((recent?.status >= 400 && (freshOnly || url !== job.payload.url)) || expiryRemaining(url) < 60) return false;
     // Player/config snapshots are hints, not evidence of a newly issued request.
     if ((!allowProbe || freshOnly) && (!recent || Date.now() - recent.observedAt > 90000)) return false;
@@ -2149,7 +2062,7 @@ async function requestJobRefresh(job, status) {
     return failRefreshJob(job, `重新获取链接后仍返回 HTTP ${status}，已停止自动重试。`);
   }
   if (!await transitionJob(job, "URL_STALE", "媒体请求失败或链接将过期，正在重新检测…", {
-    status: "recovering", retryCount: 1, refreshAttempts: 1, nativeDispatched: false, refreshRequestedAt: Date.now(),
+    retryCount: 1, refreshAttempts: 1, nativeDispatched: false, refreshRequestedAt: Date.now(),
     refreshDeadline: Date.now() + REFRESH_TIMEOUT_MS,
     rejectedUrls: [...new Set([...(job.rejectedUrls || []), ...([403, 410].includes(Number(status)) ? [job.payload.url] : [])])]
   })) return;
@@ -2164,18 +2077,16 @@ async function requestJobRefresh(job, status) {
 }
 
 async function resumeJobDownload(job, freshPayload) {
-  if (TERMINAL_JOB_STATUSES.has(job.status) || nativeDispatchClaims.has(job.id) || runningPorts.has(job.id)) return;
-  nativeDispatchClaims.add(job.id);
-  try {
+  if (TERMINAL_JOB_STATUSES.has(job.status)) return;
   const tab = !job.payload.exactSelection && job.payload.tabId != null ? await chrome.tabs.get(job.payload.tabId) : null;
   if (tab && !samePageIdentity(tab.url, job.payload.pageUrl)) throw new Error("原视频页面已切换，已停止恢复下载。");
   job.payload = deepFreeze(freshPayload || job.payload);
-  if (!await transitionJob(job, job.canResume || job.retryCount ? "RESUME_DOWNLOAD" : "NATIVE_DISPATCH", "已获得媒体链接，正在检查任务数据…", { nativeDispatched: true, status: "downloading" })) return;
+  if (!await transitionJob(job, "RESUME_DOWNLOAD", "已获得媒体链接，正在恢复下载…", { nativeDispatched: true, status: "downloading" })) return;
   await chrome.alarms?.clear?.(`video-refresh:${job.id}`);
   clearTimeout(refreshTimers.get(job.id)); refreshTimers.delete(job.id);
   clearTimeout(refreshDeadlineTimers.get(job.id)); refreshDeadlineTimers.delete(job.id);
+  logJobFlow(job, "resume download");
   await startNativeJob(job, job.payload.settings || await loadSettings());
-  } finally { nativeDispatchClaims.delete(job.id); }
 }
 
 async function continueRefresh(jobId) {
@@ -2222,11 +2133,6 @@ async function startDownload(tabId, selection, options = {}) {
     qualityPreference: selection?.qualityPreference || "", exact: resolved.exact,
     displayedTitle: typeof selection?.sourceTitle === "string" ? selection.sourceTitle.trim().slice(0, 300) : ""
   });
-  // Download the exact validated resource, never a page extractor substitute.
-  if (isDirectVideoKind(resolved.stream.kind) && (!hasNativeMode() || settings.nativeDirect !== true)) {
-    payload = deepFreeze({ ...payload, browserDownload: true, kind: resolved.stream.kind,
-      url: resolved.stream.lastUrl || resolved.stream.url, preferPageUrl: false });
-  }
   return enqueueDownload(payload, settings, options);
 }
 
@@ -2262,7 +2168,6 @@ async function importUrls(urls) {
   const jobIds = [];
   for (const url of cleanUrls) {
     const host = getHost(url) || "Imported URL";
-    const directKind = /\.webm(?:[?#]|$)/i.test(url) ? "webm" : /\.mp4(?:[?#]|$)/i.test(url) ? "mp4" : "";
     const payload = {
       action: "download",
       url,
@@ -2270,10 +2175,9 @@ async function importUrls(urls) {
       pageUrl: url,
       pageTitle: host,
       sourceTitle: host,
-      kind: directKind || "page",
-      browserDownload: Boolean(directKind) && (!hasNativeMode() || settings.nativeDirect !== true),
+      kind: "page",
       headers: {},
-      preferPageUrl: !directKind,
+      preferPageUrl: true,
       resourceId: makeId("import"),
       resourceUrl: url,
       fingerprint: stableFingerprint(`import|${normalizePageUrl(url)}`),
@@ -2285,8 +2189,7 @@ async function importUrls(urls) {
     if (response.ok) jobIds.push(response.jobId);
   }
   processQueue();
-  return { ok: jobIds.length > 0, jobIds, rejectedCount: cleanUrls.length - jobIds.length,
-    error: jobIds.length ? "" : "没有可下载的直接 MP4/WebM 链接；HLS/站点页面需要 macOS Full。" };
+  return { ok: true, jobIds };
 }
 
 function findDownloadStream(state, streamId) {
@@ -2491,16 +2394,8 @@ function buildDownloadPayload(state, stream, settings, options = {}) {
   return deepFreeze(payload);
 }
 
-function enqueueDownload(payload, settings, options = {}) {
-  const pending = enqueueSerial.catch(() => {}).then(() => enqueueDownloadUnlocked(payload, settings, options));
-  enqueueSerial = pending.then(() => {}, () => {});
-  return pending;
-}
-
-async function enqueueDownloadUnlocked(payload, settings, options = {}) {
+async function enqueueDownload(payload, settings, options = {}) {
   await jobsReady;
-  if (!payload.browserDownload && !hasNativeMode()) return { ok: false,
-    error: "此资源需要 macOS Full + Native Host（HLS / DASH / 站点解析）。Chrome 独立版支持直接 MP4/WebM，不会把 m3u8 当作视频保存。" };
   const activeJob = findActiveJob(payload);
   if (activeJob) {
     return {
@@ -2526,9 +2421,6 @@ async function enqueueDownloadUnlocked(payload, settings, options = {}) {
     };
   }
   const jobId = makeId("job");
-  if ([...jobs.values()].filter(job => !TERMINAL_JOB_STATUSES.has(job.status)).length >= 100) {
-    return { ok: false, error: "任务队列已满，请先完成或取消部分任务。" };
-  }
   const job = {
     id: jobId,
     status: "queued",
@@ -2552,16 +2444,14 @@ async function enqueueDownloadUnlocked(payload, settings, options = {}) {
     title: payload.sourceTitle || payload.pageTitle || getHost(payload.url),
     payload,
     originalPayload: payload,
-    browserDownload: payload.browserDownload === true,
     flowState: "DOWNLOAD_START",
     retryCount: 0,
     downloadFormat: "mp4",
     nativeDispatched: false
   };
   jobs.set(jobId, job);
-  logJobFlow(job, "JOB_CREATED");
-  try { await persistDownloadJobs(); }
-  catch (error) { jobs.delete(jobId); throw error; }
+  logJobFlow(job, "DOWNLOAD_START");
+  await persistDownloadJobs();
   broadcastJob(job);
   if (!options.quiet) processQueue();
   return { ok: true, jobId };
@@ -2573,12 +2463,11 @@ async function processQueue() {
   try {
     const settings = await loadSettings();
     const maxConcurrent = Math.max(1, Math.min(6, Number(settings.maxConcurrent) || 2));
-    while (!queuePaused && [...jobs.values()].filter(item => ["downloading", "merging", "recovering", "verifying"].includes(item.status)).length < maxConcurrent) {
+    while (!queuePaused && [...jobs.values()].filter(item => PROCESSING_JOB_STATUSES.has(item.status)).length < maxConcurrent) {
       const job = Array.from(jobs.values()).find((item) => item.status === "queued");
       if (!job) break;
       try {
-        await transitionJob(job, "PREFLIGHT", "正在检查当前媒体链接…", { status: "downloading" });
-        if (job.browserDownload) { await startBrowserJob(job); continue; }
+        await transitionJob(job, "DOWNLOAD_START", "正在检查当前媒体链接…", { status: "downloading" });
         const hls = !job.payload.exactSelection && isHlsKind(job.payload.kind) && job.payload.tabId != null;
         const next = hls ? await sniffJobCandidate(job, false) : job.payload;
         if (TERMINAL_JOB_STATUSES.has(job.status)) continue;
@@ -2597,7 +2486,8 @@ async function startNativeJob(job, settings) {
   if (job.status === "completed" || runningPorts.has(job.id)) return;
   const attemptId = crypto.randomUUID();
   job.attemptId = attemptId;
-  job.nativeDispatched = true;
+  job.nativeDispatched = false;
+  let handshakeComplete = false;
   let port;
   let startTimer = null;
   const clearStartTimer = () => {
@@ -2605,8 +2495,8 @@ async function startNativeJob(job, settings) {
     startTimer = null;
   };
   updateJob(job.id, {
-    status: "downloading",
-    message: "正在连接本地下载引擎并检查恢复数据…",
+    status: "preflight", stage: "preflight",
+    message: "正在核对本地助手构建与工具…",
     percent: "",
     speed: "",
     eta: ""
@@ -2630,7 +2520,7 @@ async function startNativeJob(job, settings) {
   runningPorts.set(job.id, port);
   startTimer = setTimeout(() => {
     const current = jobs.get(job.id);
-    if (!current || current.attemptId !== attemptId || runningPorts.get(job.id) !== port || !["downloading", "merging", "recovering", "verifying"].includes(current.status)) return;
+    if (!current || current.attemptId !== attemptId || runningPorts.get(job.id) !== port || !PROCESSING_JOB_STATUSES.has(current.status)) return;
     runningPorts.delete(job.id);
     updateJob(job.id, {
       status: "failed",
@@ -2644,28 +2534,48 @@ async function startNativeJob(job, settings) {
 
   port.onMessage.addListener(async (message) => {
     if (!message || message.jobId !== job.id) return;
+    const matching = jobs.get(job.id);
+    if (!matching || matching.attemptId !== attemptId || runningPorts.get(job.id) !== port || TERMINAL_JOB_STATUSES.has(matching.status)) return;
+    if (!handshakeComplete) {
+      if (message.type !== "pong") return;
+      if (message.ok === false || message.buildId !== BUILD_ID) {
+        clearStartTimer();
+        const found = message.buildId || message.version || "未知旧版";
+        const error = `扩展与本地助手构建不一致（本地 ${found}）。请运行 v1.2.4 安装程序并重新加载扩展，然后重试；缓存会保留。`;
+        updateJob(job.id, { status: "failed", stage: "preflight", error, message: error,
+          errorCode: "BUILD_MISMATCH", nativeDispatched: false,
+          nativeBuild: redactNativeDiagnostic(message), details: `扩展构建 ${BUILD_ID}；本地构建 ${found}` });
+        runningPorts.delete(job.id); safeDisconnect(port); void processQueue();
+        return;
+      }
+      handshakeComplete = true;
+      updateJob(job.id, { nativeBuild: redactNativeDiagnostic({ buildId: message.buildId,
+        version: message.version, sourceHash: message.sourceHash, toolVersions: message.toolVersions }), nativeDispatched: true });
+      try {
+        await persistDownloadJobs();
+        if (matching.attemptId !== attemptId || runningPorts.get(job.id) !== port || TERMINAL_JOB_STATUSES.has(matching.status)) return;
+        port.postMessage({ ...nativePayload, extensionBuildId: BUILD_ID });
+      } catch (error) {
+        updateJob(job.id, { status: "failed", stage: "preflight", error: error.message, message: error.message });
+        runningPorts.delete(job.id); safeDisconnect(port); void processQueue();
+      }
+      return;
+    }
     clearStartTimer();
 
     const current = jobs.get(job.id);
     if (!current || current.attemptId !== attemptId || runningPorts.get(job.id) !== port || (message.attemptId && message.attemptId !== attemptId) || TERMINAL_JOB_STATUSES.has(current.status)) return;
 
+    updateJob(job.id, nativeDiagnosticPatch(current, message));
+
     if (["download_started", "finalizing"].includes(message.type)) {
       updateJob(job.id, { outputPath: message.outputPath || current.outputPath,
-        status: message.type === "finalizing" ? "merging" : "downloading", message: message.message });
-    }
-    if (message.type === "job_busy") {
-      runningPorts.delete(job.id); safeDisconnect(port);
-      Object.assign(job, { reconciling: true, status: "recovering", message: "本地已有同一任务，正在同步状态…" });
-      void reconcileNativeJob(job); return;
+        status: processingStage(message.stage, message.type === "finalizing" ? "merging" : "downloading"), message: message.message });
     }
     if (message.type === "progress") {
       const currentStatus = current.status;
       const patch = {
-        status: message.stage === "verifying" ? "verifying" : message.stage === "merging" ? "merging"
-          : ["recovering", "diagnosing", "resuming", "interrupted"].includes(message.stage) ? "recovering" : "downloading",
-        phase: message.stage || "downloading", canResume: message.canResume === true,
-        fragmentsDone: message.fragmentsDone ?? current.fragmentsDone, fragmentsTotal: message.fragmentsTotal ?? current.fragmentsTotal,
-        downloadedBytes: message.downloadedBytes ?? current.downloadedBytes, byteTotalEstimated: message.byteTotalEstimated === true,
+        status: processingStage(message.stage, PROCESSING_JOB_STATUSES.has(currentStatus) ? currentStatus : "downloading"),
         message: message.message || "Downloading...",
         percent: message.percent ?? jobs.get(job.id)?.percent ?? "",
         speed: message.speed ?? jobs.get(job.id)?.speed ?? "",
@@ -2695,7 +2605,7 @@ async function startNativeJob(job, settings) {
         warnings: Array.isArray(message.warnings) ? message.warnings.slice(0, 10) : [],
         error: "",
         details: "",
-        validationPending: false, canResume: false, phase: "completed", integrityVerified: message.integrityVerified === true,
+        validationPending: false,
         percent: "100",
         speed: "",
         eta: ""
@@ -2708,21 +2618,16 @@ async function startNativeJob(job, settings) {
 
     if (message.type === "refresh_required") {
       logJobFlow(current, "native result", { type: message.type, status: message.status });
-      updateJob(job.id, { exitCode: message.exitCode ?? null, details: message.details || "", canResume: message.canResume === true,
-        httpStatus: message.status, errorCode: message.errorCode, fragmentsDone: message.fragmentsDone, fragmentsTotal: message.fragmentsTotal });
+      updateJob(job.id, { exitCode: message.exitCode ?? null, details: message.details || "" });
       try { await requestJobRefresh(current, message.status); }
       catch (error) { await failRefreshJob(current, error.message); }
       return;
     }
 
-    if (["error", "failed", "incomplete", "attention", "cancelled"].includes(message.type)) {
+    if (["error", "failed", "incomplete"].includes(message.type)) {
       logJobFlow(current, "native result", { type: "error" });
       updateJob(job.id, {
-        status: ["incomplete", "attention", "cancelled"].includes(message.type) ? message.type : "failed",
-        canResume: message.canResume === true, phase: message.type,
-        httpStatus: message.httpStatus, errorCode: message.errorCode,
-        fragmentsDone: message.fragmentsDone ?? current.fragmentsDone, fragmentsTotal: message.fragmentsTotal ?? current.fragmentsTotal,
-        downloadedBytes: message.downloadedBytes ?? current.downloadedBytes,
+        status: message.type === "incomplete" ? "incomplete" : "failed",
         error: message.error || "Download failed.",
         details: message.details || message.error || "Download failed.",
         validationPending: Boolean(message.validationPending),
@@ -2764,8 +2669,7 @@ async function startNativeJob(job, settings) {
   try {
     await persistDownloadJobs();
     if (job.attemptId !== attemptId || TERMINAL_JOB_STATUSES.has(job.status)) { safeDisconnect(port); return; }
-    logJobFlow(job, "NATIVE_DISPATCHED", { attemptId });
-    port.postMessage(nativePayload);
+    port.postMessage({ action: "ping", jobId: job.id, extensionBuildId: BUILD_ID });
   } catch (error) {
     clearStartTimer();
     runningPorts.delete(job.id);
@@ -2799,24 +2703,17 @@ function readableNativeDisconnectError(rawMessage) {
   return value || "本地助手在下载完成前断开，任务已停止。";
 }
 
-async function cancelJob(jobId, keepData = true) {
+function cancelJob(jobId) {
   const job = jobs.get(jobId);
   if (!job) return;
-  if (job.browserDownload && Number.isInteger(job.browserDownloadId)) {
-    void chrome.downloads.cancel(job.browserDownloadId).catch(() => {});
-  }
-  if (!job.browserDownload) {
-    try { await nativeControl(jobId, "cancel", { keepData, attemptId: job.attemptId }); } catch { /* Closing the owned port still stops its process. */ }
-  }
   const port = runningPorts.get(jobId);
   if (port) {
     runningPorts.delete(jobId);
     safeDisconnect(port);
   }
-  if (TERMINAL_JOB_STATUSES.has(job.status) && job.status !== "completed") job.status = "paused";
   updateJob(jobId, {
-    status: "cancelled", canResume: keepData && job.canResume === true, fragmentsDone: keepData ? job.fragmentsDone : 0, downloadedBytes: keepData ? job.downloadedBytes : 0,
-    message: keepData ? "已取消；有效恢复数据已保留。" : "已取消并清理此任务的恢复数据。",
+    status: "cancelled",
+    message: "已取消。",
     error: "",
     details: ""
   });
@@ -2880,7 +2777,7 @@ function publicJob(job) {
     rejectedUrls,
     ...visible
   } = job;
-  return { ...visible, kind: payload?.kind || "" };
+  return visible;
 }
 
 function safeDisconnect(port) {
@@ -2897,7 +2794,7 @@ async function loadSettings() {
     ...DEFAULT_SETTINGS,
     ...stored,
     maxConcurrent: Math.max(1, Math.min(6, Number(stored.maxConcurrent || DEFAULT_SETTINGS.maxConcurrent) || 2)),
-    autoCookies: stored.autoCookies === true,
+    autoCookies: stored.autoCookies !== false,
     skipDownloaded: stored.skipDownloaded !== false,
     onlyMp4: stored.onlyMp4 !== false,
     showAdvanced: stored.showAdvanced === true
@@ -2909,7 +2806,7 @@ async function saveSettings(nextSettings) {
     ...DEFAULT_SETTINGS,
     ...nextSettings,
     maxConcurrent: Math.max(1, Math.min(6, Number(nextSettings.maxConcurrent || DEFAULT_SETTINGS.maxConcurrent) || 2)),
-    autoCookies: nextSettings.autoCookies === true,
+    autoCookies: nextSettings.autoCookies !== false,
     skipDownloaded: nextSettings.skipDownloaded !== false,
     onlyMp4: nextSettings.onlyMp4 !== false,
     showAdvanced: nextSettings.showAdvanced === true
@@ -4039,14 +3936,7 @@ function fullMediaReferer(headers) {
 
 function rememberHeaders(tabId, url, headers) {
   const state = ensureTabState(tabId);
-  const retained = { ...headers };
-  // An extensionless request may later prove to be media. Until then, retain
-  // only noncredential request context, never unrelated page/API cookies.
-  if (!isStreamUrl(url) && !state.streams.has(streamKey(url))) {
-    delete retained.cookie;
-    delete retained.authorization;
-  }
-  state.headersByUrl.set(headerKey(url), retained);
+  state.headersByUrl.set(headerKey(url), headers);
   while (state.headersByUrl.size > MAX_HEADERS_PER_TAB) {
     const firstKey = state.headersByUrl.keys().next().value;
     state.headersByUrl.delete(firstKey);
@@ -4533,113 +4423,16 @@ async function requestPlayerMedia(job) {
   logJobFlow(job, "player request", { frames: results.map(result => result.result) });
 }
 
-
-// beta.16: Chrome owns direct-file downloads, including persistence and completion.
-function hasNativeMode() {
-  return chrome.runtime.getManifest().permissions?.includes("nativeMessaging") === true;
+function runCacheMaintenance() {
+  chrome.runtime.sendNativeMessage(HOST_NAME, {action: "cacheSweep"})
+    .catch(() => console.warn("Cache maintenance deferred"));
 }
-
-function browserFilename(title, kind) {
-  let name = String(title || "video").normalize("NFC").replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f<>:"/\\|?*]/g, " ")
-    .replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "").replace(/\.(?:mp4|webm)$/i, "");
-  name = Array.from(name).slice(0, 60).join("") || "video";
-  if (/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name)) name = "video-" + name;
-  return "DarrenVideoHelper/" + name + (kind === "webm" ? ".webm" : ".mp4");
+function scheduleCacheMaintenance() {
+  chrome.alarms.create("dvh-cache", {periodInMinutes: 60});
+  runCacheMaintenance();
 }
-
-async function startBrowserJob(job) {
-  if (TERMINAL_JOB_STATUSES.has(job.status) || Number.isInteger(job.browserDownloadId)) return;
-  const url = safeUrl(job.payload.url);
-  if (!url || !/^https?:$/.test(url.protocol) || !isDirectVideoKind(job.payload.kind)) {
-    throw new Error("Chrome 独立版只支持直接 HTTP(S) MP4/WebM 资源。");
-  }
-  const state = tabState.get(job.payload.tabId);
-  if (state && (state.invalidated || state.sessionId !== job.payload.sessionId)) {
-    throw new Error("原视频已切换，请重新选择当前视频。");
-  }
-  job.browserDispatching = true;
-  await persistDownloadJobs();
-  const id = await chrome.downloads.download({ url: url.href,
-    filename: browserFilename(job.title, job.payload.kind), conflictAction: "uniquify", saveAs: false });
-  job.browserDownloadId = id;
-  job.browserDispatching = false;
-  if (job.status === "cancelled") { await chrome.downloads.cancel(id).catch(() => {}); return; }
-  await persistDownloadJobs();
-  await refreshBrowserJob(job);
-}
-
-async function refreshBrowserJob(job) {
-  if (!Number.isInteger(job.browserDownloadId) || TERMINAL_JOB_STATUSES.has(job.status)) return;
-  const [item] = await chrome.downloads.search({ id: job.browserDownloadId });
-  if (TERMINAL_JOB_STATUSES.has(job.status)) return;
-  if (!item) {
-    updateJob(job.id, { status: "incomplete", message: "Chrome 下载记录已移除，无法确认完成。" });
-    return;
-  }
-  const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
-  const patch = { fileSize: item.bytesReceived || 0, outputPath: item.filename || "",
-    percent: size > 0 ? ((item.bytesReceived || 0) / size * 100).toFixed(1) : "",
-    message: item.paused ? "Chrome 下载已暂停，可在 chrome://downloads 继续。" : "Chrome 正在下载原始视频文件…" };
-  if (item.state === "complete") Object.assign(patch, { status: "completed", percent: "100",
-    fileSize: item.fileSize > 0 ? item.fileSize : item.bytesReceived, message: "Chrome 下载完成（原始文件）。" });
-  else if (item.state === "interrupted") Object.assign(patch, {
-    status: item.error === "USER_CANCELED" ? "cancelled" : "failed",
-    error: item.error || "DOWNLOAD_INTERRUPTED", message: "Chrome 下载中断：" + (item.error || "未知错误") });
-  else Object.assign(patch, { status: "downloading" });
-  const changed = updateJob(job.id, patch);
-  if (changed && patch.status === "completed") await saveHistory(job);
-}
-
-async function refreshBrowserDownloads() {
-  await Promise.all([...jobs.values()].filter(j => j.browserDownload && !TERMINAL_JOB_STATUSES.has(j.status))
-    .map(j => refreshBrowserJob(j).catch(() => {})));
-  if (jobsInitialized) void processQueue();
-}
-
-chrome.downloads?.onChanged.addListener(delta => {
-  void jobsReady.then(async () => {
-    const job = [...jobs.values()].find(j => j.browserDownloadId === delta.id && j.browserDownload);
-    if (job) { await refreshBrowserJob(job); void processQueue(); }
-  }).catch(() => {});
+chrome.runtime.onStartup?.addListener(scheduleCacheMaintenance);
+chrome.runtime.onInstalled?.addListener(scheduleCacheMaintenance);
+chrome.alarms?.onAlarm.addListener(alarm => {
+  if (alarm.name === "dvh-cache") runCacheMaintenance();
 });
-
-function redactDiagnostics(value, key = "") {
-  if (/cookie|authorization|token|secret|password|^headers$|title|^player$|outputPath|filename/i.test(key)) return "[redacted]";
-  if (Array.isArray(value)) return value.map(v => redactDiagnostics(v));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k,v]) => [k,redactDiagnostics(v,k)]));
-  if (typeof value !== "string") return value;
-  return value.replace(/https?:\/\/[^\s<>"']+/gi, raw => {
-    try { const u = new URL(raw); return u.origin + "/[path-redacted]"; } catch { return "[url-redacted]"; }
-  }).replace(/(?:\/Users\/|\/home\/)[^\s"']+/g, "[local-path-redacted]")
-    .replace(/(?:Bearer|Basic)\s+[^\s]+/gi, "[credential-redacted]")
-    .replace(/(?:cookie|authorization|token|api[_-]?key|secret|password)\s*[:=]\s*[^\r\n,;]+/gi, "[credential-redacted]");
-}
-
-
-function nativeControl(jobId, action, fields = {}) {
-  return new Promise((resolve, reject) => {
-    let port, timer, done = false;
-    const finish = (error, value) => { if (done) return; done = true; clearTimeout(timer);
-      if (port) safeDisconnect(port); error ? reject(error) : resolve(value); };
-    try {
-      port = chrome.runtime.connectNative(HOST_NAME);
-      port.onMessage.addListener(message => { if (message.jobId === jobId) finish(null, message); });
-      port.onDisconnect.addListener(() => finish(new Error("本地控制连接中断。")));
-      timer = setTimeout(() => finish(new Error("本地控制请求超时。")), 5000); timer.unref?.();
-      port.postMessage({ action, jobId, ...fields });
-    } catch (error) { finish(error); }
-  });
-}
-
-async function resumeWithCurrent(jobId) {
-  await jobsReady;
-  const job = jobs.get(jobId);
-  if (!job || !isHlsKind(job.payload.kind) || job.browserDownload) throw new Error("该任务不支持 HLS 资源刷新。");
-  if (!["attention", "incomplete", "failed"].includes(job.status)) throw new Error("请先等待当前任务停止。");
-  await reconcileNativeJob(job);
-  if (job.status === "completed" || job.reconciling) return;
-  const tab = await chrome.tabs.get(job.payload.tabId);
-  if (!samePageIdentity(tab.url, job.payload.pageUrl)) throw new Error("请先回到原视频页面并播放，再恢复任务。");
-  Object.assign(job, { status: "recovering", flowState: "", retryCount: 0, refreshDeadline: 0, rejectedUrls: [] });
-  await requestJobRefresh(job, job.httpStatus || 403);
-}

@@ -18,7 +18,7 @@
       href,
       previousHref,
       at
-    }, /^https?:$/.test(new URL(location.href).protocol) ? location.origin : "*");
+    }, location.origin === "null" ? "*" : location.origin);
     lastHref = href;
   }
 
@@ -176,7 +176,7 @@
       source: PAGE_MEDIA_SOURCE,
       type: "bilibili-media",
       media
-    }, /^https?:$/.test(new URL(location.href).protocol) ? location.origin : "*");
+    }, location.origin === "null" ? "*" : location.origin);
   }
 
   function publishBilibiliGlobals(reason) {

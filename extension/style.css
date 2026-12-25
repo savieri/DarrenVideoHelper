@@ -711,18 +711,7 @@ footer button {
 .resource-group .stream-card { margin-top: 6px; }
 .stream-card .source-details { overflow-wrap: anywhere; }
 
-/* Keep inventory controls and group headings above the glass backdrop. */
-.resource-toolbar,
-.capture-details,
-.streams,
-.jobs {
-  position: relative;
-}
-
-/* Stability states must remain readable with long titles. */
-.job-top { align-items: flex-start; gap: 10px; }
-.job-top strong { flex: 0 0 auto; max-width: 155px; white-space: normal; word-break: normal; }
-.job-top > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.job.attention, .job.recovering { border-color: #be8b28; }
-.job.attention .job-top strong, .job.recovering .job-top strong { color: #e9b648; }
-.job.verifying .job-top strong { color: var(--blue); }
+/* Post-download progress stays active until validated output is published. */
+.job.preflight .job-top strong, .job.merging .job-top strong,
+.job.validating .job-top strong, .job.publishing .job-top strong { color: var(--blue); }
+.job.validating .progress > div, .job.publishing .progress > div { background: #8270d8; }

@@ -206,7 +206,7 @@
         type: "request-bilibili-media",
         pageIdentity: pageIdentity(),
         at: Date.now()
-      }, /^https?:$/.test(new URL(location.href).protocol) ? location.origin : "*");
+      }, location.origin === "null" ? "*" : location.origin);
       window.setTimeout(() => {
         const media = lastSiteMediaContext?.pageIdentity === pageIdentity()
           ? lastSiteMediaContext
@@ -382,7 +382,7 @@
         type: "request-bilibili-media",
         pageIdentity: pageIdentity(),
         at: Date.now()
-      }, /^https?:$/.test(new URL(location.href).protocol) ? location.origin : "*");
+      }, location.origin === "null" ? "*" : location.origin);
     }
     schedule();
   }, 500);
