@@ -6,15 +6,17 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
 src = root / 'lite'
-version = json.loads((src / 'manifest.json').read_text())['version']
+manifest = json.loads((src / 'manifest.json').read_text())
+version = manifest.get('version_name', manifest['version'])
+folder = 'DarrenVideoHelper-Lite-Beta' if '-beta.' in version else 'DarrenVideoHelper-Lite'
 dest = root / 'dist' / f'DarrenVideoHelper-Lite-v{version}.zip'
 dest.parent.mkdir(exist_ok=True)
 files = ['LICENSE', 'README.txt', 'manifest.json', 'media.js', 'popup.js', 'popup.html',
-         'style.css', 'audio-worker.mjs', 'vendor/mediabunny.min.mjs',
+         'style.css', 'audio-worker.mjs', 'platforms.js', 'site-transfer.js', 'site-worker.mjs', 'vendor/mediabunny.min.mjs',
          'vendor/MPL-2.0.txt', 'vendor/NOTICE.txt', *[f'icons/icon{size}.png' for size in [16, 32, 48, 128]]]
 with ZipFile(dest, 'w') as archive:
     for name in files:
-        info = ZipInfo('DarrenVideoHelper-Lite/' + name, (2026, 12, 27, 0, 0, 0))
+        info = ZipInfo(folder + '/' + name, (2026, 12, 27, 0, 0, 0))
         info.create_system = 3
         info.external_attr = 0o100644 << 16
         archive.writestr(info, (src / name).read_bytes(), compress_type=ZIP_DEFLATED)

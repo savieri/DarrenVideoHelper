@@ -5,6 +5,8 @@
   <title>Darren Video Helper Lite</title>
   <link href="style.css" rel="stylesheet">
   <script defer src="media.js"></script>
+  <script defer src="platforms.js"></script>
+  <script defer src="site-transfer.js"></script>
   <script defer src="popup.js"></script>
 </head>
 <body>
@@ -14,6 +16,8 @@
   <h1 id="title" aria-live="polite">…</h1>
   <main></main>
   <p id="note" role="status" hidden></p>
+  <a id="detail" target="_blank" rel="noopener noreferrer" hidden></a>
+  <section id="record" hidden></section>
   <section id="youtube" hidden>
     <h2 id="studioTitle"></h2>
     <p id="studioText"></p>
@@ -21,6 +25,7 @@
     <p id="fullText"></p>
     <a id="full" href="https://github.com/savieri/DarrenVideoHelper/releases/tag/v1.2.4" target="_blank" rel="noopener noreferrer"></a>
   </section>
+  <details id="diagnostics" hidden><summary></summary><code dir="ltr"></code></details>
   <footer><span id="rights"></span><span id="kinds"></span></footer>
   <template id="row">
     <article>

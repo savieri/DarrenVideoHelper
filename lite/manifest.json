@@ -2,8 +2,9 @@
   "manifest_version": 3,
   "name": "Darren Video Helper Lite",
   "short_name": "DVH Lite",
-  "version": "1.1.0",
-  "description": "Save direct video and audio files, see what’s playing first, or export the audio track from supported MP4 and WebM videos.",
+  "version": "1.2.0",
+  "version_name": "1.2.0",
+  "description": "Save supported video or audio, combine separate MP4 tracks and find the current clip first. No companion app.",
   "minimum_chrome_version": "119",
   "permissions": ["activeTab", "scripting", "downloads"],
   "action": {

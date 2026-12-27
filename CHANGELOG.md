@@ -1,3 +1,10 @@
+# Lite 1.2.0 — Bilibili video and audio
+
+- Match the current Bilibili video and part. Choose an available quality, combine compatible tracks into MP4 locally or save only the audio.
+- Add experimental support for Douyin web, TikTok and YouTube. Live downloads on those three sites are unconfirmed.
+- Offer optional real-time WebM recording for eligible players with permission. Keep the same three Chrome permissions.
+- Site-specific downloads have a 256 MiB input limit per task. Keep the popup open. Ordinary direct saves remain handled by Chrome.
+
 # v1.2.4 — Automatic cache maintenance
 
 Verified output cleanup, hourly sweeps, a 72-hour retry window for new failed jobs, and disk-space admission checks. See README for exclusions.

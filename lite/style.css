@@ -42,3 +42,21 @@ footer{justify-content:space-between;font-size:11.5px;color:#606470;margin-top:1
 .status.progress{color:#164699}
 .audio .preview{background:#e4eff0;color:#135b61;align-content:center;gap:5px}
 .audio .preview:before{content:"";height:22px;width:62px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 22'%3E%3Cpath d='M3 9v4m7-9v14m7-10v6m7-10v14m7-16v18m7-13v8m7-12v16m7-12v8m7-6v4' stroke='%23267a81' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E")}
+#detail:not([hidden]){display:inline-block;color:var(--blue);font-weight:650;margin-top:10px}
+#note:not([hidden])~#youtube{margin-top:14px}
+.site .preview{height:55px;width:78px;background:#e5ebff;color:var(--blue);font-size:14px}
+.site{grid-template-columns:78px minmax(0,1fr) auto}
+.site select{max-width:100%;font:inherit;font-size:12px;background:#fff;color:var(--blue);border:1px solid #ccd6ef;border-radius:6px;padding:3px;margin-top:5px}
+.site h2{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.site .meta{white-space:normal}
+#record{margin-top:12px;background:white;border:1px solid #dedfe2;border-radius:13px;padding:13px;font-size:12px}
+#record>p:first-child{color:#45546c;line-height:1.45;margin:0}
+#record label{display:flex;align-items:center;gap:6px;margin:10px 0}
+#record input{margin:0;accent-color:var(--blue)}
+#record button{padding:8px 12px}
+#record .start{background:var(--blue);color:white}
+#record .start:disabled{background:#ebeef4;color:#576174}
+#record .done:disabled{color:#096446;background:#d0f5e1}
+#diagnostics{margin-top:12px;font-size:11.5px;color:#505d75}
+#diagnostics summary{cursor:pointer}
+#diagnostics code{display:block;margin-top:6px;user-select:all;overflow-wrap:anywhere}
