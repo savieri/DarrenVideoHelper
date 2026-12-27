@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Darren Video Helper Lite",
   "short_name": "DVH Lite",
-  "version": "1.0.0",
-  "description": "Find direct MP4 and WebM files on the current page, see which clip is playing and save a selected file using Chrome.",
+  "version": "1.1.0",
+  "description": "Save direct video and audio files, see what’s playing first, or export the audio track from supported MP4 and WebM videos.",
   "minimum_chrome_version": "119",
   "permissions": ["activeTab", "scripting", "downloads"],
   "action": {

@@ -10,7 +10,8 @@ version = json.loads((src / 'manifest.json').read_text())['version']
 dest = root / 'dist' / f'DarrenVideoHelper-Lite-v{version}.zip'
 dest.parent.mkdir(exist_ok=True)
 files = ['LICENSE', 'README.txt', 'manifest.json', 'media.js', 'popup.js', 'popup.html',
-         'style.css', *[f'icons/icon{size}.png' for size in [16, 32, 48, 128]]]
+         'style.css', 'audio-worker.mjs', 'vendor/mediabunny.min.mjs',
+         'vendor/MPL-2.0.txt', 'vendor/NOTICE.txt', *[f'icons/icon{size}.png' for size in [16, 32, 48, 128]]]
 with ZipFile(dest, 'w') as archive:
     for name in files:
         info = ZipInfo('DarrenVideoHelper-Lite/' + name, (2026, 12, 27, 0, 0, 0))

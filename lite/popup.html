@@ -21,14 +21,17 @@
     <p id="fullText"></p>
     <a id="full" href="https://github.com/savieri/DarrenVideoHelper/releases/tag/v1.2.4" target="_blank" rel="noopener noreferrer"></a>
   </section>
-  <footer><span id="rights"></span><span>MP4 / WebM</span></footer>
+  <footer><span id="rights"></span><span id="kinds"></span></footer>
   <template id="row">
     <article>
       <div class="preview"></div>
       <div class="label"><div class="playing" hidden><i></i><span></span></div>
         <h2 dir="auto"></h2><div class="meta"></div>
       </div>
-      <button class="save"></button>
+      <div class="actions">
+        <button class="save"></button>
+        <button class="extract" hidden></button>
+      </div>
       <p class="status" role="status" hidden></p>
     </article>
   </template>

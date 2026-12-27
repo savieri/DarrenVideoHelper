@@ -1,0 +1,7 @@
+mediabunny.min.mjs is the unmodified browser bundle from mediabunny 1.66.8.
+Copyright (c) 2026-present, Vanilagy and contributors. MPL-2.0, see MPL-2.0.txt.
+Source code (src/ directory) and this bundle (dist/bundles/) are in the same
+public release archive at https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+Project: https://github.com/Vanilagy/mediabunny
+SHA-256 of the distributed module
+e3792bdb58f6ea8de3d74a30b380057661a7621447a54df21090a0b3c8da8d8b
