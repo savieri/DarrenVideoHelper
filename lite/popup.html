@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Darren Video Helper Lite</title>
+  <link href="style.css" rel="stylesheet">
+  <script defer src="media.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header><img src="icons/icon48.png" width="25" height="25" alt=""><strong>Darren Video Helper</strong><span class="lite">Lite</span>
+    <button id="refresh" aria-label="Scan again" title="Scan again"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button>
+  </header>
+  <h1 id="title" aria-live="polite">…</h1>
+  <main></main>
+  <p id="note" role="status" hidden></p>
+  <section id="youtube" hidden>
+    <h2 id="studioTitle"></h2>
+    <p id="studioText"></p>
+    <a id="studio" href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer"></a>
+    <p id="fullText"></p>
+    <a id="full" href="https://github.com/savieri/DarrenVideoHelper/releases/tag/v1.2.4" target="_blank" rel="noopener noreferrer"></a>
+  </section>
+  <footer><span id="rights"></span><span>MP4 / WebM</span></footer>
+  <template id="row">
+    <article>
+      <div class="preview"></div>
+      <div class="label"><div class="playing" hidden><i></i><span></span></div>
+        <h2 dir="auto"></h2><div class="meta"></div>
+      </div>
+      <button class="save"></button>
+      <p class="status" role="status" hidden></p>
+    </article>
+  </template>
+</body>
+</html>
